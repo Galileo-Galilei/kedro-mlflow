@@ -79,6 +79,21 @@ class KedroPipelineModel(PythonModel):
     def _logger(self) -> logging.Logger:
         return logging.getLogger(__name__)
 
+    def __setstate__(self, state: dict) -> None:
+        # The model is pickled by mlflow with all its attributes, including
+        # the kedro ``DataCatalog`` objects. When kedro adds or renames a private
+        # attribute of ``DataCatalog`` (e.g. ``validation_enabled`` in kedro==1.6.0,
+        # ``_inject_validated`` in kedro==1.8.0), a catalog pickled with an older
+        # kedro version is unpickled with a stale ``__dict__`` and fails at
+        # prediction time. We rebuild fresh catalogs with the installed kedro
+        # version from the pickled datasets to keep models usable across kedro upgrades.
+        # See https://github.com/Galileo-Galilei/kedro-mlflow/issues/694
+        state = dict(state)
+        for attr in ("initial_catalog", "loaded_catalog"):
+            if attr in state:
+                state[attr] = _rebuild_catalog(state[attr])
+        self.__dict__.update(state)
+
     @property
     def copy_mode(self):
         return self._copy_mode
@@ -276,6 +291,26 @@ class KedroPipelineModel(PythonModel):
         unpacked_output = run_output[self.output_name].load()
 
         return unpacked_output
+
+
+def _rebuild_catalog(catalog: DataCatalog) -> DataCatalog:
+    """Create a new ``DataCatalog`` with the installed kedro version
+    from the datasets of a (possibly stale) unpickled catalog.
+    """
+    if not isinstance(catalog, DataCatalog):
+        return catalog
+    try:
+        # read the raw __dict__ to avoid calling any method or property
+        # of the stale object which may rely on missing attributes
+        datasets = vars(catalog)["_datasets"]
+    except KeyError as exc:
+        raise KedroPipelineModelError(
+            "The catalog of this model was serialised with a kedro version "
+            "which is not compatible with the installed one, and it cannot be "
+            "rebuilt automatically. Please retrain the model with the installed "
+            "kedro version."
+        ) from exc
+    return DataCatalog(datasets=dict(datasets))
 
 
 class KedroPipelineModelError(Exception):

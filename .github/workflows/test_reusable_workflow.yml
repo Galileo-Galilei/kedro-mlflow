@@ -22,6 +22,9 @@ jobs:
     env:
       OS: ${{ inputs.os }}
       PYTHON_VERSION: ${{ inputs.python-version }}
+      # Temporary (#696): mlflow>=3.13 refuses the file store ('mlruns') unless this opt-out is set.
+      # Remove once the default store and the test suite move to SQLite.
+      MLFLOW_ALLOW_FILE_STORE: "true"
     steps:
     - uses: actions/checkout@v3
     - name: Install uv

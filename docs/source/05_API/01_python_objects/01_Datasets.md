@@ -136,7 +136,7 @@ mlflow_model_tracking = MlflowModelLocalFileSystemDataset(
 mlflow_model_tracking.save(LinearRegression().fit(data))
 ```
 
-The same arguments are available, plus an additional [`version` common to usual `AbstractVersionedDataset`](https://kedro.readthedocs.io/en/stable/kedro.io.AbstractVersionedDataset.html)
+The same arguments are available, plus an additional [`version` common to usual `AbstractVersionedDataset`](https://docs.kedro.org/en/stable/api/io/kedro.io.AbstractVersionedDataset/)
 
 ```python
 mlflow_model_tracking = MlflowModelLocalFileSystemDataset(

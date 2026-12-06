@@ -1,4 +1,5 @@
 import os
+from contextlib import contextmanager
 from logging import getLogger
 from pathlib import Path, PurePath
 from typing import Optional
@@ -17,6 +18,17 @@ from pydantic import BaseModel, PrivateAttr, StrictBool
 from typing_extensions import Literal
 
 LOGGER = getLogger(__name__)
+
+# default tracking store, relative to the project root (aligned with mlflow>=3.7 default 'sqlite:///mlflow.db')
+DEFAULT_TRACKING_URI = "sqlite:///mlflow.db"
+# default artifact root of local database stores, relative to the project root
+# (aligned with mlflow default './mlruns' for database stores without a tracking server)
+DEFAULT_ARTIFACT_FOLDER = "mlruns"
+_SQLITE_PREFIX = "sqlite:///"
+
+
+class KedroMlflowConfigError(Exception):
+    """Error raised when the mlflow configuration of the project is invalid"""
 
 
 class RequestHeaderProviderOptions(BaseModel):
@@ -138,9 +150,12 @@ class KedroMlflowConfig(BaseModel):
         mlflow_tracking_uri = self.server.mlflow_tracking_uri
         if mlflow_tracking_uri is None:
             # do not use mlflow.get_tracking_uri() because if there is no env var,
-            # it resolves to 'Path.cwd() / "mlruns"'
-            # but we want 'project_path / "mlruns"'
-            mlflow_tracking_uri = os.environ.get("MLFLOW_TRACKING_URI", "mlruns")
+            # it resolves to 'Path.cwd() / "mlflow.db"'
+            # but we want 'project_path / "mlflow.db"'
+            mlflow_tracking_uri = os.environ.get("MLFLOW_TRACKING_URI")
+            if mlflow_tracking_uri is None:
+                _check_no_legacy_file_store(project_path=context.project_path)
+                mlflow_tracking_uri = DEFAULT_TRACKING_URI
 
         self.server.mlflow_tracking_uri = _validate_uri(
             project_path=context.project_path, uri=mlflow_tracking_uri
@@ -153,10 +168,15 @@ class KedroMlflowConfig(BaseModel):
             )
 
         # init after validating the uri, else mlflow creates a mlruns folder at the root
-        self.server._mlflow_client = MlflowClient(
-            tracking_uri=self.server.mlflow_tracking_uri,
-            registry_uri=self.server.mlflow_registry_uri,
-        )
+        # mlflow resolves the default artifact root of database stores ('./mlruns')
+        # against the current working directory when the store is created (in MlflowClient.__init__),
+        # and caches the store for the whole process. We create it from the project root so that
+        # artifacts are stored under the project even if the session is launched from a subfolder
+        with _cwd(context.project_path):
+            self.server._mlflow_client = MlflowClient(
+                tracking_uri=self.server.mlflow_tracking_uri,
+                registry_uri=self.server.mlflow_registry_uri,
+            )
 
         self._export_credentials(context)
 
@@ -261,6 +281,47 @@ class KedroMlflowConfig(BaseModel):
         )
 
 
+@contextmanager
+def _cwd(path):
+    previous_cwd = Path.cwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(previous_cwd)
+
+
+def _has_file_store_data(folder: Path) -> bool:
+    """Returns True if the folder contains mlflow file store experiments, i.e. '<id>/meta.yaml' files.
+    This mimics mlflow's own check (mlflow.tracking._tracking_service.utils._has_existing_mlruns_data)
+    """
+    if not folder.is_dir():
+        return False
+    return any(
+        entry.is_dir() and entry.name.isdigit() and (entry / "meta.yaml").exists()
+        for entry in folder.iterdir()
+    )
+
+
+def _check_no_legacy_file_store(project_path) -> None:
+    """kedro-mlflow<3.0 used '<project_path>/mlruns' (mlflow file store) as default tracking uri.
+    The default is now a sqlite database. We refuse to silently switch to an empty database
+    when the project already contains runs in the legacy file store."""
+    project_path = Path(project_path)
+    legacy_folder = project_path / DEFAULT_ARTIFACT_FOLDER
+    database_path = project_path / DEFAULT_TRACKING_URI[len(_SQLITE_PREFIX) :]
+    if _has_file_store_data(legacy_folder) and not database_path.exists():
+        raise KedroMlflowConfigError(
+            f"The default tracking store of kedro-mlflow is now a sqlite database ('{database_path}'), "
+            f"but your project contains runs in the legacy file store '{legacy_folder}' and no database yet. "
+            "To avoid losing track of these runs, choose one of the following options:\n"
+            "  1. Migrate your runs to the new default database (recommended, requires mlflow>=3.10):\n"
+            f"     mlflow migrate-filestore --source {legacy_folder} --target {_SQLITE_PREFIX}{database_path.as_posix()}\n"
+            "  2. Keep the file store: set 'server.mlflow_tracking_uri: mlruns' in your 'mlflow.yml', "
+            "and with mlflow>=3.13 also set the environment variable 'MLFLOW_ALLOW_FILE_STORE=true'."
+        )
+
+
 def _validate_uri(project_path: str, uri: Optional[str]) -> str:
     """Format the uri provided to match mlflow expectations.
 
@@ -270,6 +331,22 @@ def _validate_uri(project_path: str, uri: Optional[str]) -> str:
     Returns:
         str -- A valid mlflow_tracking_uri
     """
+
+    if uri.startswith(_SQLITE_PREFIX):
+        # relative sqlite paths are resolved by mlflow against the current working directory:
+        # we resolve them against the project root instead
+        db_path, sep, query = uri[len(_SQLITE_PREFIX) :].partition("?")
+        if db_path in ("", ":memory:") or db_path.startswith("/"):
+            return uri
+        if PurePath(db_path).is_absolute():  # e.g. windows 'C:/...'
+            return uri
+        valid_uri = (
+            f"{_SQLITE_PREFIX}{(Path(project_path) / db_path).as_posix()}{sep}{query}"
+        )
+        LOGGER.info(
+            f"The sqlite database in mlflow.yml is relative ('{uri}'). It is converted to a valid uri: '{valid_uri}'"
+        )
+        return valid_uri
 
     if uri in ("databricks", "databricks-uc"):
         # "databricks" and "databricks-uc" are special reserved keywords for mlflow which should not be converted to a path

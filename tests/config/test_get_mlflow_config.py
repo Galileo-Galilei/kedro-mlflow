@@ -28,7 +28,7 @@ def test_mlflow_config_default(kedro_project):
     # kedro_project is a pytest.fixture in conftest
     dict_config = dict(
         server=dict(
-            mlflow_tracking_uri="mlruns",
+            mlflow_tracking_uri="sqlite:///mlflow.db",
             mlflow_registry_uri=None,
             credentials=None,
             request_header_provider=dict(type=None, pass_context=False, init_kwargs={}),
@@ -58,7 +58,9 @@ def test_mlflow_config_default(kedro_project):
 
     _write_yaml(kedro_project / "conf" / "local" / "mlflow.yml", dict_config)
     expected = dict_config.copy()
-    expected["server"]["mlflow_tracking_uri"] = (kedro_project / "mlruns").as_uri()
+    expected["server"]["mlflow_tracking_uri"] = (
+        "sqlite:///" + (kedro_project / "mlflow.db").as_posix()
+    )
 
     bootstrap_project(kedro_project)
     with KedroSession.create(project_path=kedro_project) as session:
@@ -74,7 +76,7 @@ def test_mlflow_config_in_uninitialized_project(kedro_project, package_name):
     context = session.load_context()
     assert context.mlflow.dict() == dict(
         server=dict(
-            mlflow_tracking_uri=(kedro_project / "mlruns").as_uri(),
+            mlflow_tracking_uri="sqlite:///" + (kedro_project / "mlflow.db").as_posix(),
             mlflow_registry_uri=None,
             credentials=None,
             request_header_provider=dict(type=None, pass_context=False, init_kwargs={}),
@@ -108,7 +110,7 @@ def test_mlflow_config_with_no_experiment_name(kedro_project):
     context = session.load_context()
     assert context.mlflow.dict() == dict(
         server=dict(
-            mlflow_tracking_uri=(kedro_project / "mlruns").as_uri(),
+            mlflow_tracking_uri="sqlite:///" + (kedro_project / "mlflow.db").as_posix(),
             mlflow_registry_uri=None,
             credentials=None,
             request_header_provider=dict(type=None, pass_context=False, init_kwargs={}),
@@ -226,7 +228,7 @@ def test_mlflow_config_correctly_set(kedro_project, project_settings):
     context = session.load_context()
     assert context.mlflow.dict(exclude={"project_path"}) == dict(
         server=dict(
-            mlflow_tracking_uri=(kedro_project / "mlruns").as_uri(),
+            mlflow_tracking_uri="sqlite:///" + (kedro_project / "mlflow.db").as_posix(),
             mlflow_registry_uri=None,
             credentials=None,
             request_header_provider=dict(type=None, pass_context=False, init_kwargs={}),
@@ -285,13 +287,13 @@ def test_mlflow_config_interpolated_with_globals_resolver(monkeypatch, fake_proj
 
     _write_yaml(
         fake_project / "conf" / "local" / "globals.yml",
-        dict(mlflow_tracking_uri="dynamic_mlruns"),
+        dict(mlflow_tracking_uri="sqlite:///dynamic_mlflow.db"),
     )
 
     expected = dict_config.copy()
     expected["server"]["mlflow_tracking_uri"] = (
-        fake_project / "dynamic_mlruns"
-    ).as_uri()
+        "sqlite:///" + (fake_project / "dynamic_mlflow.db").as_posix()
+    )
 
     bootstrap_project(fake_project)
     with KedroSession.create(fake_project) as session:

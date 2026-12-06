@@ -2,6 +2,24 @@
 
 This page explains how to migrate an existing kedro project to a more up to date `kedro-mlflow` versions with breaking changes.
 
+## Migration from 2.x to 3.x
+
+The default tracking store is now a local sqlite database ``sqlite:///<project_path>/mlflow.db`` instead of the ``<project_path>/mlruns`` file store, which is in maintenance mode and refused by ``mlflow>=3.13`` (see [#696](https://github.com/Galileo-Galilei/kedro-mlflow/issues/696)). Artifacts are still stored in ``<project_path>/mlruns``.
+
+This only impacts projects which use the default configuration (``mlflow_tracking_uri: null`` and no ``MLFLOW_TRACKING_URI`` environment variable):
+
+- if the project has no ``mlruns`` folder yet, there is nothing to do.
+- if the project already has runs in ``mlruns``, ``kedro-mlflow`` raises an error until you choose one of the following options:
+    1. (recommended) migrate your runs to the new default database with mlflow's migration tool (``mlflow>=3.10``). It migrates the metadata only, artifacts stay in place in ``mlruns``:
+
+        ```console
+        mlflow migrate-filestore --source <project_path>/mlruns --target sqlite:///<project_path>/mlflow.db
+        ```
+
+    2. keep the file store: set ``mlflow_tracking_uri: mlruns`` in your ``mlflow.yml``, and with ``mlflow>=3.13`` set the environment variable ``MLFLOW_ALLOW_FILE_STORE=true``.
+
+Consider adding ``mlflow.db`` to your ``.gitignore``.
+
 ## Migration from 0.13.x to 0.14.x
 
 Upgrade mlflow to ``mlflow>=2.7.0``.

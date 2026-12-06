@@ -176,7 +176,10 @@ def ui(env: str, port: str, host: str):
                     host,
                     "--port",
                     port,
-                ]
+                ],
+                # run from the project root so that relative locations of mlflow
+                # (e.g. the default artifact root of the server) are resolved under the project
+                cwd=project_path,
             )
 
 

@@ -109,7 +109,7 @@ def test_cli_init_existing_config(
 
     with KedroSession.create(project_path=kedro_project_with_mlflow_conf) as session:
         # emulate first call by writing a mlflow.yml file
-        yaml_str = yaml.dump(dict(server=dict(mlflow_tracking_uri="toto")))
+        yaml_str = yaml.dump(dict(server=dict(mlflow_tracking_uri="sqlite:///toto.db")))
         (
             kedro_project_with_mlflow_conf
             / mock_settings_fake_project.CONF_SOURCE
@@ -124,7 +124,7 @@ def test_cli_init_existing_config(
 
         context = session.load_context()
         # check the file remains unmodified
-        assert context.mlflow.server.mlflow_tracking_uri.endswith("toto")
+        assert context.mlflow.server.mlflow_tracking_uri.endswith("toto.db")
 
 
 def test_cli_init_existing_config_force_option(
@@ -137,7 +137,7 @@ def test_cli_init_existing_config_force_option(
     bootstrap_project(kedro_project)
     with KedroSession.create(project_path=kedro_project) as session:
         # emulate first call by writing a mlflow.yml file
-        yaml_str = yaml.dump(dict(server=dict(mlflow_tracking_uri="toto")))
+        yaml_str = yaml.dump(dict(server=dict(mlflow_tracking_uri="sqlite:///toto.db")))
         (
             kedro_project
             / mock_settings_fake_project.CONF_SOURCE
@@ -152,7 +152,7 @@ def test_cli_init_existing_config_force_option(
 
         # check the file remains unmodified
         context = session.load_context()
-        assert context.mlflow.server.mlflow_tracking_uri.endswith("mlruns")
+        assert context.mlflow.server.mlflow_tracking_uri.endswith("mlflow.db")
 
 
 @pytest.mark.parametrize(
@@ -214,12 +214,13 @@ def test_cli_ui_is_up(
             "mlflow",
             "ui",
             "--backend-store-uri",
-            (kedro_project_with_mlflow_conf / "mlruns").as_uri(),
+            "sqlite:///" + (kedro_project_with_mlflow_conf / "mlflow.db").as_posix(),
             "--host",
             "127.0.0.1",
             "--port",
             "5000",
-        ]
+        ],
+        cwd=kedro_project_with_mlflow_conf,
     )
 
     # OTHER ATTEMPT:
@@ -249,12 +250,13 @@ def test_ui_overwrite_conf_at_runtime(
             "mlflow",
             "ui",
             "--backend-store-uri",
-            (kedro_project_with_mlflow_conf / "mlruns").as_uri(),
+            "sqlite:///" + (kedro_project_with_mlflow_conf / "mlflow.db").as_posix(),
             "--host",
             "0.0.0.0",
             "--port",
             "5001",
-        ]
+        ],
+        cwd=kedro_project_with_mlflow_conf,
     )
 
 

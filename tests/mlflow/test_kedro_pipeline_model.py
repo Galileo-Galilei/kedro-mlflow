@@ -283,7 +283,7 @@ def test_model_packaging_with_copy_mode(
 
     artifacts = kedro_model.extract_pipeline_artifacts(tmp_folder)
 
-    mlflow_tracking_uri = (tmp_path / "mlruns").as_uri()
+    mlflow_tracking_uri = "sqlite:///" + (tmp_path / "mlflow.db").as_posix()
     mlflow.set_tracking_uri(mlflow_tracking_uri)
     with mlflow.start_run():
         mlflow.pyfunc.log_model(
@@ -357,7 +357,7 @@ def test_model_packaging_too_many_artifacts(tmp_path, pipeline_inference_dummy):
         pipeline=pipeline_inference_dummy, catalog=catalog, input_name="raw_data"
     )
 
-    mlflow_tracking_uri = (tmp_path / "mlruns").as_uri()
+    mlflow_tracking_uri = "sqlite:///" + (tmp_path / "mlflow.db").as_posix()
     mlflow.set_tracking_uri(mlflow_tracking_uri)
 
     with pytest.raises(
@@ -396,7 +396,7 @@ def test_model_packaging_missing_artifacts(tmp_path, pipeline_inference_dummy):
         pipeline=pipeline_inference_dummy, catalog=catalog, input_name="raw_data"
     )
 
-    mlflow_tracking_uri = (tmp_path / "mlruns").as_uri()
+    mlflow_tracking_uri = "sqlite:///" + (tmp_path / "mlflow.db").as_posix()
     mlflow.set_tracking_uri(mlflow_tracking_uri)
 
     with pytest.raises(
@@ -469,7 +469,7 @@ def test_kedro_pipeline_ml_loading_deepcopiable_catalog(tmp_path, tmp_folder):
     )
     artifacts = kedro_model.extract_pipeline_artifacts(tmp_folder)
 
-    mlflow_tracking_uri = (tmp_path / "mlruns").as_uri()
+    mlflow_tracking_uri = "sqlite:///" + (tmp_path / "mlflow.db").as_posix()
     mlflow.set_tracking_uri(mlflow_tracking_uri)
 
     with mlflow.start_run():

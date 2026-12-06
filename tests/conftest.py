@@ -1,5 +1,7 @@
 import os
 import shutil
+import sqlite3
+from contextlib import closing
 
 import mlflow
 import pytest
@@ -14,10 +16,32 @@ from kedro_mlflow.framework.cli.cli_utils import write_jinja_template
 _FAKE_PROJECT_NAME = "fake_project"
 
 
+@pytest.fixture(scope="session")
+def template_sqlite_db(tmp_path_factory):
+    """Create an empty and fully migrated mlflow sqlite database once per session.
+
+    Creating a new mlflow database runs all the alembic migrations (~1s),
+    so tests copy this template instead of creating a database from scratch.
+    The default experiment is removed because its artifact location is resolved
+    at creation time: mlflow recreates it when the store of the copy is instantiated.
+    """
+    db_path = tmp_path_factory.mktemp("template_db") / "mlflow.db"
+    MlflowClient(f"sqlite:///{db_path.as_posix()}").search_experiments()
+    with closing(sqlite3.connect(db_path)) as connection, connection:
+        connection.execute("DELETE FROM experiments WHERE experiment_id = 0")
+    return db_path
+
+
+def copy_template_sqlite_db(template_sqlite_db, folder) -> str:
+    """Copy the template database in the folder and return its tracking uri"""
+    db_path = folder / "mlflow.db"
+    shutil.copy(template_sqlite_db, db_path)
+    return f"sqlite:///{db_path.as_posix()}"
+
+
 @pytest.fixture
-def tracking_uri(tmp_path):
-    tracking_uri = (tmp_path / "mlruns").as_uri()
-    return tracking_uri
+def tracking_uri(tmp_path, template_sqlite_db):
+    return copy_template_sqlite_db(template_sqlite_db, tmp_path)
 
 
 @pytest.fixture
@@ -25,6 +49,14 @@ def mlflow_client(tracking_uri):
     mlflow.set_tracking_uri(tracking_uri)
     client = MlflowClient(tracking_uri)
     return client
+
+
+@pytest.fixture(autouse=True)
+def run_in_tmp_path(tmp_path, monkeypatch):
+    # mlflow default tracking uri ('sqlite:///mlflow.db') and default artifact root ('./mlruns')
+    # are relative to the current working directory: run each test in its own temporary folder
+    # to avoid writing in the repository and sharing a database between tests
+    monkeypatch.chdir(tmp_path)
 
 
 @pytest.fixture(autouse=True)
@@ -80,7 +112,9 @@ def kedro_project(tmp_path):
 
 
 @pytest.fixture
-def kedro_project_with_mlflow_conf(kedro_project):
+def kedro_project_with_mlflow_conf(kedro_project, template_sqlite_db):
+    # pre-create the default tracking database to avoid running the migrations in each test
+    copy_template_sqlite_db(template_sqlite_db, kedro_project)
     write_jinja_template(
         src=TEMPLATE_FOLDER_PATH / "mlflow.yml",
         is_cookiecutter=False,

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+-   :boom: The default tracking store is now a local sqlite database ``sqlite:///<project_path>/mlflow.db`` instead of the ``<project_path>/mlruns`` file store, which is refused by ``mlflow>=3.13``. Artifacts are still stored under ``<project_path>/mlruns``. If a project with the default configuration already contains runs in ``mlruns``, an explicit error explains how to migrate them with ``mlflow migrate-filestore`` or keep the file store ([#696](https://github.com/Galileo-Galilei/kedro-mlflow/issues/696))
+-   :sparkles: Relative sqlite uris (e.g. ``sqlite:///mlflow.db``) in ``mlflow.yml`` are now resolved from the root of the project instead of the current working directory ([#696](https://github.com/Galileo-Galilei/kedro-mlflow/issues/696))
+-   :bug: ``kedro mlflow ui`` is launched from the root of the project ([#696](https://github.com/Galileo-Galilei/kedro-mlflow/issues/696))
+
 ## [2.0.3] - 2026-05-10
 
 ### Fixed

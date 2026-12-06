@@ -70,7 +70,7 @@ If the pipeline executes properly, you should see the following log:
 2020-07-13 21:29:30,372 - kedro.runner.sequential_runner - INFO - Pipeline execution completed successfully.
 ```
 
-Since we have kept the default value of the ``mlflow.yml``, the tracking uri (the place where runs are recorded) is a local ``mlruns`` folder which has just been created with the execution:
+Since we have kept the default value of the ``mlflow.yml``, the tracking uri (the place where runs are recorded) is a local ``mlflow.db`` sqlite database at the root of the project, and the artifacts are stored in a local ``mlruns`` folder. Both have just been created with the execution:
 
 ![once_run_project](../../imgs/once_run_project.png)
 

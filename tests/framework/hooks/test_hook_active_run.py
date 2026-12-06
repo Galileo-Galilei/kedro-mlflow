@@ -68,7 +68,7 @@ def test_hook_use_active_run_if_exist_and_do_not_close(
     dummy_pipeline,
     dummy_catalog,
 ):
-    mlflow.set_tracking_uri(f"file:///{kedro_project}/mlruns")
+    mlflow.set_tracking_uri("sqlite:///" + (kedro_project / "mlflow.db").as_posix())
     with mlflow.start_run():
         mlflow_run_id = mlflow.active_run().info.run_id
         bootstrap_project(kedro_project)
@@ -112,7 +112,7 @@ def test_hook_active_run_exists_with_different_tracking_uri(
     dummy_catalog,
 ):
     # tracking uri is "mlruns2", not "mlruns"
-    mlflow.set_tracking_uri(f"file:///{kedro_project}/mlruns2")
+    mlflow.set_tracking_uri("sqlite:///" + (kedro_project / "mlflow2.db").as_posix())
     with mlflow.start_run():
         mlflow_run_id = mlflow.active_run().info.run_id
         bootstrap_project(kedro_project)
@@ -128,12 +128,15 @@ def test_hook_active_run_exists_with_different_tracking_uri(
             # the config should be modified
             assert (
                 mlflow_node_hook.mlflow_config.server.mlflow_tracking_uri
-                == f"file:///{kedro_project}/mlruns2"
+                == "sqlite:///" + (kedro_project / "mlflow2.db").as_posix()
             )
             assert mlflow_node_hook.mlflow_config.tracking.experiment.name == "Default"
             assert mlflow_node_hook.mlflow_config.tracking.run.id == mlflow_run_id
 
-            assert mlflow.get_tracking_uri() == f"file:///{kedro_project}/mlruns2"
+            assert (
+                mlflow.get_tracking_uri()
+                == "sqlite:///" + (kedro_project / "mlflow2.db").as_posix()
+            )
 
             # mlflow.active_run() does not have all data, we should get it trhough the client: https://www.mlflow.org/docs/latest/python_api/mlflow.html#mlflow.active_run
             active_run = mlflow_node_hook.mlflow_config.server._mlflow_client.get_run(

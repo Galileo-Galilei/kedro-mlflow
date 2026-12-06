@@ -87,7 +87,7 @@ def dummy_catalog():
 def test_parameter_name_sanitization(
     kedro_project, dummy_run_params, param_name, expected_name
 ):
-    mlflow_tracking_uri = (kedro_project / "mlruns").as_uri()
+    mlflow_tracking_uri = "sqlite:///" + (kedro_project / "mlflow.db").as_posix()
     mlflow.set_tracking_uri(mlflow_tracking_uri)
 
     node_inputs = {f"params:{param_name}": "test_value"}
@@ -129,7 +129,7 @@ def test_parameter_name_with_colon_sanitization_on_windows(
     param_name = "valid:param"
     expected_name = "valid_param"
 
-    mlflow_tracking_uri = (kedro_project / "mlruns").as_uri()
+    mlflow_tracking_uri = "sqlite:///" + (kedro_project / "mlflow.db").as_posix()
     mlflow.set_tracking_uri(mlflow_tracking_uri)
 
     node_inputs = {f"params:{param_name}": "test_value"}
@@ -171,7 +171,7 @@ def test_parameter_name_with_colon_sanitization_on_mac_linux(
     param_name = "valid:param"
     expected_name = "valid:param"
 
-    mlflow_tracking_uri = (kedro_project / "mlruns").as_uri()
+    mlflow_tracking_uri = "sqlite:///" + (kedro_project / "mlflow.db").as_posix()
     mlflow.set_tracking_uri(mlflow_tracking_uri)
 
     node_inputs = {f"params:{param_name}": "test_value"}
@@ -265,7 +265,7 @@ def test_node_hook_logging(
 
     node_inputs = {v: dummy_catalog.get(v) for k, v in dummy_node._inputs.items()}
 
-    mlflow_tracking_uri = (kedro_project / "mlruns").as_uri()
+    mlflow_tracking_uri = "sqlite:///" + (kedro_project / "mlflow.db").as_posix()
 
     bootstrap_project(kedro_project)
     with KedroSession.create(
@@ -309,7 +309,7 @@ def test_node_hook_logging_below_limit_all_strategy(
         ),
     )
 
-    mlflow_tracking_uri = (kedro_project / "mlruns").as_uri()
+    mlflow_tracking_uri = "sqlite:///" + (kedro_project / "mlflow.db").as_posix()
     mlflow.set_tracking_uri(mlflow_tracking_uri)
 
     param_value = param_length * "a"
@@ -356,7 +356,7 @@ def test_node_hook_logging_above_limit_truncate_strategy(
         ),
     )
 
-    mlflow_tracking_uri = (kedro_project / "mlruns").as_uri()
+    mlflow_tracking_uri = "sqlite:///" + (kedro_project / "mlflow.db").as_posix()
     mlflow.set_tracking_uri(mlflow_tracking_uri)
 
     param_value = param_length * "a"
@@ -406,7 +406,7 @@ def test_node_hook_logging_above_limit_fail_strategy(
         ),
     )
 
-    mlflow_tracking_uri = (kedro_project / "mlruns").as_uri()
+    mlflow_tracking_uri = "sqlite:///" + (kedro_project / "mlflow.db").as_posix()
     mlflow.set_tracking_uri(mlflow_tracking_uri)
 
     mlflow_node_hook = MlflowHook()
@@ -460,7 +460,7 @@ def test_node_hook_logging_above_limit_tag_strategy(
         ),
     )
 
-    mlflow_tracking_uri = (kedro_project / "mlruns").as_uri()
+    mlflow_tracking_uri = "sqlite:///" + (kedro_project / "mlflow.db").as_posix()
     mlflow.set_tracking_uri(mlflow_tracking_uri)
 
     mlflow_node_hook = MlflowHook()

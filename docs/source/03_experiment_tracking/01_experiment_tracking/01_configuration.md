@@ -23,10 +23,11 @@ The ``mlflow.yml`` file contains all configuration you can pass either to kedro 
 # SERVER CONFIGURATION -------------------
 
 # `mlflow_tracking_uri` is the path where the runs will be recorded.
-# For more informations, see https://www.mlflow.org/docs/latest/tracking.html#where-runs-are-recorded
-# kedro-mlflow accepts relative path from the project root.
-# For instance, default `mlruns` will create a mlruns folder
-# at the root of the project
+# For more informations, see https://mlflow.org/docs/latest/self-hosting/architecture/backend-store/
+# kedro-mlflow accepts relative paths from the project root.
+# For instance, the default (null) is equivalent to `sqlite:///mlflow.db`: it creates
+# a local `mlflow.db` sqlite database at the root of the project, and artifacts
+# are stored in a `mlruns` folder at the root of the project.
 
 # All credentials needed for mlflow must be stored in credentials .yml as a dict
 # they will be exported as environment variable
@@ -95,15 +96,19 @@ If the kedro run is started in a process where a mlflow run is already active, `
 
 #### Configure the tracking and registry uri
 
-``kedro-mlflow`` needs the tracking uri of your mlflow tracking server to operate properly. The ``mlflow.yml`` file must have the ``mlflow_tracking_uri`` key with a [valid mlflow_tracking_uri associated](https://mlflow.org/docs/latest/tracking.html#where-runs-are-recorded) value. The ``mlflow.yml`` default have this keys set to ``null``. This means that it will look for a ``MLFLOW_TRACKING_URI`` environment variable, and if it is not set, it will create a ``mlruns`` folder locally at the root of your kedro project. This enables you to use the plugin without any setup of a mlflow tracking server.
+``kedro-mlflow`` needs the tracking uri of your mlflow tracking server to operate properly. The ``mlflow.yml`` file must have the ``mlflow_tracking_uri`` key with a [valid mlflow_tracking_uri associated](https://mlflow.org/docs/latest/tracking.html#where-runs-are-recorded) value. The ``mlflow.yml`` default have this keys set to ``null``. This means that it will look for a ``MLFLOW_TRACKING_URI`` environment variable, and if it is not set, it will create a ``mlflow.db`` sqlite database locally at the root of your kedro project (i.e. ``sqlite:///<project_path>/mlflow.db``), and store the artifacts in a ``mlruns`` folder at the root of your kedro project. This is aligned with the [mlflow default backend store](https://mlflow.org/docs/latest/self-hosting/architecture/backend-store/) and enables you to use the plugin without any setup of a mlflow tracking server. No extra installation is needed: ``sqlite3`` is part of the python standard library, and ``mlflow`` already depends on ``sqlalchemy`` and ``alembic``.
 
 ```{tip}
-Unlike mlflow, `kedro-mlflow` allows the `mlflow_tracking_uri` to be a relative path. It will convert it to an absolute uri automatically and prefix it with `file:///`.
+Unlike mlflow, `kedro-mlflow` resolves relative paths from the root of the project instead of the current working directory: `sqlite:///mlflow.db` is converted to `sqlite:///<project_path>/mlflow.db`, and a relative folder (e.g. `mlruns`) is converted to an absolute uri prefixed with `file:///`.
+```
+
+```{warning}
+The mlflow file store (e.g. `mlflow_tracking_uri: mlruns`) is in maintenance mode, and `mlflow>=3.13` refuses to use it unless the environment variable `MLFLOW_ALLOW_FILE_STORE=true` is set. Prefer a database backend, see the [migration guide](../../06_migration_guide/migration_guide_kedro_mlflow.md) to migrate existing runs.
 ```
 
 ```yaml
 server:
-  mlflow_tracking_uri: mlruns # or http://path/your/server
+  mlflow_tracking_uri: sqlite:///mlflow.db # or http://path/your/server
 ```
 
 You can also specify the registry uri:

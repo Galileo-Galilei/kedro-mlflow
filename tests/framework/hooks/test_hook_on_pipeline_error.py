@@ -89,7 +89,9 @@ def mock_failing_pipeline(mocker):
 # @pytest.mark.usefixtures("mock_settings_with_mlflow_hooks")
 @pytest.mark.usefixtures("mock_failing_pipeline")
 def test_on_pipeline_error(kedro_project_with_mlflow_conf):
-    tracking_uri = (kedro_project_with_mlflow_conf / "mlruns").as_uri()
+    tracking_uri = (
+        "sqlite:///" + (kedro_project_with_mlflow_conf / "mlflow.db").as_posix()
+    )
 
     bootstrap_project(kedro_project_with_mlflow_conf)
     with KedroSession.create(project_path=kedro_project_with_mlflow_conf) as session:

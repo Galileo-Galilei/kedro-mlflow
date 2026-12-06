@@ -163,7 +163,7 @@ def test_pyfunc_flavor_python_model_save_and_load_local_fs(
         catalog=dummy_catalog,
         input_name="raw_data",
     )
-    artifacts = kedro_pipeline_model.extract_pipeline_artifacts(tmp_folder)
+    artifacts = kedro_pipeline_model.extract_pipeline_artifacts()
 
     model_config = {
         "name": "kedro_pipeline_model",

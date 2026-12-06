@@ -1,16 +1,18 @@
 import logging
 import os
 import re
+import warnings
 from copy import deepcopy
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import Optional, Union
+from typing import Any, Optional, Union
 
 from kedro.framework.hooks import _create_hook_manager
 from kedro.io import DataCatalog, MemoryDataset
+from kedro.io.core import parse_dataset_definition
 from kedro.pipeline import Pipeline
 from kedro.runner import AbstractRunner, SequentialRunner
 from kedro.utils import load_obj
-from kedro_datasets.pickle import PickleDataset
 from mlflow.pyfunc import PythonModel
 
 from kedro_mlflow.pipeline.pipeline_ml import PipelineML
@@ -67,8 +69,11 @@ class KedroPipelineModel(PythonModel):
         self.runner = runner or SequentialRunner()
         self.copy_mode = copy_mode or {}
         # copy mode has been converted because it is a property
+        self.loaded_catalog = self._build_loaded_catalog()
+
+    def _build_loaded_catalog(self) -> DataCatalog:
         # TODO: we need to use the runner's default dataset in case of multithreading
-        self.loaded_catalog = DataCatalog(
+        return DataCatalog(
             datasets={
                 name: MemoryDataset(copy_mode=copy_mode)
                 for name, copy_mode in self.copy_mode.items()
@@ -79,20 +84,98 @@ class KedroPipelineModel(PythonModel):
     def _logger(self) -> logging.Logger:
         return logging.getLogger(__name__)
 
-    def __setstate__(self, state: dict) -> None:
-        # The model is pickled by mlflow with all its attributes, including
-        # the kedro ``DataCatalog`` objects. When kedro adds or renames a private
-        # attribute of ``DataCatalog`` (e.g. ``validation_enabled`` in kedro==1.6.0,
-        # ``_inject_validated`` in kedro==1.8.0), a catalog pickled with an older
-        # kedro version is unpickled with a stale ``__dict__`` and fails at
-        # prediction time. We rebuild fresh catalogs with the installed kedro
-        # version from the pickled datasets to keep models usable across kedro upgrades.
+    def __getstate__(self) -> dict:
+        # The kedro ``DataCatalog`` objects are not pickled: their private attributes
+        # change between kedro versions, which makes the model unloadable after
+        # a kedro upgrade. Datasets are stored as configuration (with builtin types only)
+        # and rebuilt with the installed kedro version when the model is loaded.
         # See https://github.com/Galileo-Galilei/kedro-mlflow/issues/694
+        state = self.__dict__.copy()
+        initial_catalog = state.pop("initial_catalog")
+        state.pop("loaded_catalog", None)  # runtime state, rebuilt from copy_mode
+        state.pop("_logged_with_versions", None)
+        dataset_configs = state.pop("_dataset_configs", {})
+
+        catalog_config = {}
+        pickled_datasets = {}
+        params = {}
+        for name, dataset in initial_catalog.items():
+            if name == self.input_name:
+                continue
+            if name.startswith("params:"):
+                params[name] = dataset.load()
+            else:
+                if name in dataset_configs:
+                    config = dataset_configs[name]
+                else:
+                    # e.g. a model loaded from a legacy pickle, then logged again
+                    config = _get_dataset_config(initial_catalog, name, dataset)
+                if config is not None:
+                    catalog_config[name] = config
+                else:
+                    pickled_datasets[name] = dataset
+
+        state.update(
+            {
+                "kedro_mlflow_format_version": KEDRO_MLFLOW_FORMAT_VERSION,
+                "kedro_version": _get_package_version("kedro"),
+                "kedro_datasets_version": _get_package_version("kedro-datasets"),
+                "catalog_config": catalog_config,
+                "pickled_datasets": pickled_datasets,
+                "params": params,
+            }
+        )
+        return state
+
+    def __setstate__(self, state: dict) -> None:
         state = dict(state)
-        for attr in ("initial_catalog", "loaded_catalog"):
-            if attr in state:
-                state[attr] = _rebuild_catalog(state[attr])
+        format_version = state.pop("kedro_mlflow_format_version", None)
+
+        if format_version is None:
+            # Models logged with kedro-mlflow<2.1.0 pickled the kedro ``DataCatalog``
+            # objects. When kedro adds or renames a private attribute of ``DataCatalog``
+            # (e.g. ``validation_enabled`` in kedro==1.6.0, ``_inject_validated``
+            # in kedro==1.8.0), a catalog pickled with an older kedro version is
+            # unpickled with a stale ``__dict__`` and fails at prediction time.
+            # We rebuild fresh catalogs with the installed kedro version from the
+            # pickled datasets to keep these models usable across kedro upgrades.
+            for attr in ("initial_catalog", "loaded_catalog"):
+                if attr in state:
+                    state[attr] = _rebuild_catalog(state[attr])
+            self.__dict__.update(state)
+            return
+
+        if format_version > KEDRO_MLFLOW_FORMAT_VERSION:
+            raise KedroPipelineModelError(
+                f"This model was logged with a more recent version of kedro-mlflow "
+                f"(serialisation format '{format_version}', while the installed "
+                f"kedro-mlflow supports up to '{KEDRO_MLFLOW_FORMAT_VERSION}'). "
+                "Please upgrade kedro-mlflow to load it."
+            )
+
+        catalog_config = state.pop("catalog_config")
+        pickled_datasets = state.pop("pickled_datasets")
+        params = state.pop("params")
+        # metadata, kept for debugging purpose
+        self._logged_with_versions = {
+            "kedro": state.pop("kedro_version", None),
+            "kedro-datasets": state.pop("kedro_datasets_version", None),
+        }
         self.__dict__.update(state)
+
+        initial_catalog = DataCatalog.from_config(catalog_config)
+        for name, dataset in pickled_datasets.items():
+            initial_catalog[name] = dataset
+        for name, value in params.items():
+            initial_catalog[name] = MemoryDataset(data=value)
+        initial_catalog[self.input_name] = MemoryDataset()
+
+        self.initial_catalog = initial_catalog
+        self.loaded_catalog = self._build_loaded_catalog()
+        self._dataset_configs = {
+            **catalog_config,
+            **{name: None for name in pickled_datasets},
+        }
 
     @property
     def copy_mode(self):
@@ -125,6 +208,7 @@ class KedroPipelineModel(PythonModel):
 
     def _extract_pipeline_catalog(self, catalog: DataCatalog) -> DataCatalog:
         sub_catalog = DataCatalog()
+        self._dataset_configs = {}
         for dataset_name in self.pipeline.inputs():
             if dataset_name == self.input_name:
                 # there is no obligation that this dataset is persisted
@@ -151,6 +235,10 @@ class KedroPipelineModel(PythonModel):
                         f"The dataset '{dataset_name}' is added to the Pipeline catalog."
                     )
                     sub_catalog[dataset_name] = dataset
+                    if not dataset_name.startswith("params:"):
+                        self._dataset_configs[dataset_name] = _get_dataset_config(
+                            catalog, dataset_name, dataset
+                        )
                 except KeyError:
                     raise KedroPipelineModelError(
                         f"The provided catalog must contains '{dataset_name}' dataset "
@@ -161,32 +249,28 @@ class KedroPipelineModel(PythonModel):
 
     def extract_pipeline_artifacts(
         self, parameters_saving_folder: Optional[Path] = None
-    ):
+    ) -> dict[str, str]:
+        """Return the mlflow artifacts of the model, i.e. the uris of the persisted
+        inputs of the inference pipeline.
+
+        Args:
+            parameters_saving_folder (Optional[Path]): Deprecated and ignored.
+                Parameters are no longer logged as pickle artifacts: they are
+                stored in the model itself. It will be removed in kedro-mlflow 3.0.0.
+        """
+        if parameters_saving_folder is not None:
+            warnings.warn(
+                "'parameters_saving_folder' is deprecated and ignored: parameters "
+                "are stored in the model itself. It will be removed in kedro-mlflow 3.0.0.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
         artifacts = {}
         for name, dataset in self.initial_catalog.items():
-            if name != self.input_name:
-                if name.startswith("params:"):
-                    # we need to persist it locally for mlflow access
-                    absolute_param_path = (
-                        parameters_saving_folder / f"params_{name[7:]}.pkl"
-                    )
-                    persisted_dataset = PickleDataset(
-                        filepath=absolute_param_path.as_posix()
-                    )
-                    persisted_dataset.save(dataset.load())
-                    artifact_path = absolute_param_path.as_uri()
-                    self._logger.info(
-                        f"The parameter '{name[7:]}' is persisted (as pickle) "
-                        "at the following location: f'{artifact_path}'"
-                    )
-                else:
-                    # In this second case, we know it cannot be a MemoryDataset
-                    # weird bug when directly converting PurePosixPath to windows: it is considered as relative
-                    artifact_path = (
-                        Path(dataset._filepath.as_posix()).resolve().as_uri()
-                    )
-
-                artifacts[name] = artifact_path
+            if name != self.input_name and not name.startswith("params:"):
+                # In this case, we know it cannot be a MemoryDataset
+                # weird bug when directly converting PurePosixPath to windows: it is considered as relative
+                artifacts[name] = Path(dataset._filepath.as_posix()).resolve().as_uri()
 
         return artifacts
 
@@ -195,8 +279,16 @@ class KedroPipelineModel(PythonModel):
         # it would be better to check when saving the model
         # but we rely on a mlflow function for saving, and it is unaware of kedro
         # pipeline structure
-        mlflow_artifacts_keys = set(context.artifacts.keys())
-        kedro_artifacts_keys = set(self.pipeline.inputs() - {self.input_name})
+        # parameters are stored in the model itself. Models logged with
+        # kedro-mlflow<2.1.0 also logged them as (unused) pickle artifacts: ignore them.
+        mlflow_artifacts_keys = {
+            name for name in context.artifacts if not name.startswith("params:")
+        }
+        kedro_artifacts_keys = {
+            name
+            for name in self.pipeline.inputs() - {self.input_name}
+            if not name.startswith("params:")
+        }
         if mlflow_artifacts_keys != kedro_artifacts_keys:
             in_artifacts_but_not_inference = (
                 mlflow_artifacts_keys - kedro_artifacts_keys
@@ -210,8 +302,14 @@ class KedroPipelineModel(PythonModel):
                 f"\n    - 'inference.inputs() - artifacts' = : {in_inference_but_not_artifacts}"
             )
 
+        for name in self.pipeline.inputs():
+            if name.startswith("params:"):
+                self.loaded_catalog[name].save(self.initial_catalog.load(name))
+
         updated_catalog = deepcopy(self.initial_catalog)
         for name, uri in context.artifacts.items():
+            if name.startswith("params:"):
+                continue
             # in mlflow <2.21, we could just do "Path(uri)"
             # but in mlflow >=2.21, we should do "Path.from_uri()" but according to this: https://github.com/python/cpython/issues/107465
             # this only works from python>=3.13
@@ -291,6 +389,135 @@ class KedroPipelineModel(PythonModel):
         unpacked_output = run_output[self.output_name].load()
 
         return unpacked_output
+
+
+# Version of the layout of the state of a pickled ``KedroPipelineModel``.
+# Increase it when this layout changes, and handle the migration in ``__setstate__``.
+# Models logged with kedro-mlflow<2.1.0 have no version (raw pickled ``DataCatalog``).
+KEDRO_MLFLOW_FORMAT_VERSION = 1
+
+
+def _get_package_version(package: str) -> Optional[str]:
+    try:
+        return version(package)
+    except PackageNotFoundError:
+        return None
+
+
+def _is_builtin_config(value: Any) -> bool:
+    """Check that a dataset configuration only contains builtin types,
+    which can be pickled and unpickled independently of any library version."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return True
+    if isinstance(value, (list, tuple)):
+        return all(_is_builtin_config(v) for v in value)
+    if isinstance(value, dict):
+        return all(
+            isinstance(k, str) and _is_builtin_config(v) for k, v in value.items()
+        )
+    return False
+
+
+def _get_user_config(catalog: DataCatalog, name: str) -> Optional[dict]:
+    """Retrieve the configuration of a dataset as written by the user (in the
+    ``catalog.yml`` or through a dataset factory), if it exists."""
+    config_resolver = getattr(catalog, "config_resolver", None)
+    if config_resolver is None:
+        return None
+    config = config_resolver.config.get(name)
+    if config is None and config_resolver.match_dataset_pattern(name):
+        config = config_resolver.resolve_pattern(name)
+    return deepcopy(config) if config else None
+
+
+def _get_resolved_config(name: str, dataset: Any) -> Optional[dict]:
+    """Retrieve the configuration of a dataset from its init arguments."""
+    try:
+        config, *_ = DataCatalog(datasets={name: dataset}).to_config()
+    except Exception:  # noqa: BLE001  # any dataset may fail, we fall back to pickle
+        return None
+    return config.get(name)
+
+
+def _unwrap_mlflow_artifact_dataset(config: dict) -> dict:
+    """``MlflowArtifactDataset`` only adds mlflow logging when the data is saved:
+    the model only loads the data, so we store the configuration of the wrapped dataset.
+    """
+    # local import to avoid circular imports
+    from kedro_mlflow.io.artifacts import MlflowArtifactDataset
+
+    try:
+        dataset_class, _ = parse_dataset_definition(deepcopy(config))
+    except Exception:  # noqa: BLE001
+        return config
+    if dataset_class is MlflowArtifactDataset:
+        wrapped = config["dataset"]
+        return {"type": wrapped} if isinstance(wrapped, str) else deepcopy(wrapped)
+    return config
+
+
+def _config_matches_dataset(config: dict, dataset: Any) -> bool:
+    """Check that the configuration recreates a dataset of the same class
+    (e.g. a dataset may have been overridden by a hook after the catalog creation,
+    or the class may not be importable)."""
+    # local import to avoid circular imports
+    from kedro_mlflow.io.artifacts import MlflowArtifactDataset
+
+    expected_class = type(dataset)
+    if (
+        expected_class.__module__ == MlflowArtifactDataset.__module__
+        and expected_class is not MlflowArtifactDataset
+    ):
+        # dynamic subclass of the wrapped dataset created by MlflowArtifactDataset
+        expected_class = expected_class.__bases__[0]
+    try:
+        dataset_class, _ = parse_dataset_definition(deepcopy(config))
+    except Exception:  # noqa: BLE001
+        return False
+    return dataset_class is expected_class
+
+
+def _get_dataset_config(
+    catalog: DataCatalog, name: str, dataset: Any
+) -> Optional[dict]:
+    """Return a configuration to recreate the dataset with ``DataCatalog.from_config``,
+    or None if it cannot be described with builtin types only (it is pickled then).
+
+    The configuration written by the user is preferred over the resolved one, because it
+    references the public dataset type (e.g. ``pickle.PickleDataset`` instead of
+    ``kedro_datasets.pickle.pickle_dataset.PickleDataset``) and only contains the
+    arguments set by the user, which makes it more robust to kedro-datasets changes.
+    """
+    config = None
+    user_config = _get_user_config(catalog, name)
+    if user_config is not None:
+        user_config = _unwrap_mlflow_artifact_dataset(user_config)
+        if _config_matches_dataset(user_config, dataset):
+            config = user_config
+    if config is None:
+        resolved_config = _get_resolved_config(name, dataset)
+        if resolved_config is not None and _config_matches_dataset(
+            resolved_config, dataset
+        ):
+            config = resolved_config
+
+    if config is not None:
+        # credentials are never stored in the model: inference datasets
+        # are local mlflow artifacts which do not need them
+        if config.pop("credentials", None):
+            logging.getLogger(__name__).warning(
+                f"The credentials of the dataset '{name}' are not stored in the model."
+            )
+        if not _is_builtin_config(config):
+            config = None
+
+    if config is None:
+        logging.getLogger(__name__).warning(
+            f"The dataset '{name}' cannot be described with a configuration "
+            "made of builtin types only, so it is pickled in the model. The model may "
+            "not be loadable with other versions of kedro or of the dataset library."
+        )
+    return config
 
 
 def _rebuild_catalog(catalog: DataCatalog) -> DataCatalog:

@@ -8,6 +8,10 @@
 -   :sparkles: Relative sqlite uris (e.g. ``sqlite:///mlflow.db``) in ``mlflow.yml`` are now resolved from the root of the project instead of the current working directory ([#696](https://github.com/Galileo-Galilei/kedro-mlflow/issues/696))
 -   :bug: ``kedro mlflow ui`` is launched from the root of the project ([#696](https://github.com/Galileo-Galilei/kedro-mlflow/issues/696))
 
+### Fixed
+
+-   :bug: Models logged with `pipeline_ml_factory` or `KedroPipelineModel` can be loaded again after a `kedro` upgrade: the pickled `DataCatalog` is now rebuilt with the installed `kedro` version when the model is loaded, instead of failing with an `AttributeError` (e.g. models logged with `kedro<1.6.0` loaded with `kedro>=1.6.0`, or `kedro<1.8.0` with `kedro>=1.8.0`). This also applies to models logged with previous `kedro-mlflow` versions ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
+
 ## [2.0.3] - 2026-05-10
 
 ### Fixed

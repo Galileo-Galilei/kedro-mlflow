@@ -1,6 +1,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import cloudpickle
 import mlflow
 import pandas as pd
 import pytest
@@ -12,7 +13,10 @@ from sklearn.linear_model import LinearRegression
 
 from kedro_mlflow.io.models import MlflowModelLocalFileSystemDataset
 from kedro_mlflow.mlflow import KedroPipelineModel
-from kedro_mlflow.mlflow.kedro_pipeline_model import KedroPipelineModelError
+from kedro_mlflow.mlflow.kedro_pipeline_model import (
+    KedroPipelineModelError,
+    _rebuild_catalog,
+)
 from kedro_mlflow.pipeline import pipeline_ml_factory
 
 
@@ -639,3 +643,100 @@ def test_kedro_pipeline_model_too_many_outputs():
 
     with pytest.raises(ValueError, match="Pipeline must have one and only one output"):
         KedroPipelineModel(pipeline, catalog, input_name="data")
+
+
+def _make_catalog_stale(catalog):
+    # emulate a catalog pickled with an older kedro version:
+    # private attributes added in newer kedro versions (e.g. "validation_enabled"
+    # in kedro==1.6.0, "_inject_validated" in kedro==1.8.0) are missing
+    # from the pickled __dict__, see https://github.com/Galileo-Galilei/kedro-mlflow/issues/694
+    for attr in list(vars(catalog)):
+        if attr != "_datasets":
+            delattr(catalog, attr)
+
+
+@pytest.mark.parametrize(
+    "pipeline,catalog,input_name,result",
+    [
+        (
+            lf("pipeline_inference_dummy"),
+            lf("dummy_catalog"),
+            "raw_data",
+            pd.DataFrame([1, 2, 3]),
+        ),
+        (
+            lf("pipeline_inference_with_parameters"),
+            lf("catalog_with_parameters"),
+            "data",
+            pd.DataFrame([0, 1, 1]),
+        ),
+    ],
+)
+def test_kedro_pipeline_model_load_catalog_pickled_with_older_kedro(
+    tmp_path, pipeline, catalog, input_name, result
+):
+    kedro_pipeline_model = KedroPipelineModel(
+        pipeline=pipeline, catalog=catalog, input_name=input_name
+    )
+    # emulate artifacts persistence
+    for ds in catalog.values():
+        if hasattr(ds, "_filepath") is not None:
+            ds.save(1)
+
+    artifacts = kedro_pipeline_model.extract_pipeline_artifacts(tmp_path)
+
+    _make_catalog_stale(kedro_pipeline_model.initial_catalog)
+    _make_catalog_stale(kedro_pipeline_model.loaded_catalog)
+
+    model_path = (tmp_path / "model").as_posix()
+    mlflow.pyfunc.save_model(
+        path=model_path,
+        python_model=kedro_pipeline_model,
+        artifacts=artifacts,
+    )
+
+    loaded_model = mlflow.pyfunc.load_model(model_path)
+
+    data = pd.DataFrame([1, 2, 3])
+
+    assert (loaded_model.predict(data) == result).all(axis=None)
+
+
+def test_kedro_pipeline_model_unpickling_rebuilds_catalogs(
+    pipeline_inference_dummy, dummy_catalog
+):
+    kedro_pipeline_model = KedroPipelineModel(
+        pipeline=pipeline_inference_dummy,
+        catalog=dummy_catalog,
+        input_name="raw_data",
+    )
+    _make_catalog_stale(kedro_pipeline_model.initial_catalog)
+
+    unpickled_model = cloudpickle.loads(cloudpickle.dumps(kedro_pipeline_model))
+
+    # the rebuilt catalog is a fully functional DataCatalog of the installed kedro version
+    for attr in vars(DataCatalog()):
+        assert hasattr(unpickled_model.initial_catalog, attr)
+    assert set(unpickled_model.initial_catalog.keys()) == {"raw_data", "model"}
+    assert set(unpickled_model.loaded_catalog.keys()) == set(
+        kedro_pipeline_model.loaded_catalog.keys()
+    )
+
+
+def test_kedro_pipeline_model_unpickling_unrecoverable_catalog(
+    pipeline_inference_dummy, dummy_catalog
+):
+    kedro_pipeline_model = KedroPipelineModel(
+        pipeline=pipeline_inference_dummy,
+        catalog=dummy_catalog,
+        input_name="raw_data",
+    )
+    delattr(kedro_pipeline_model.initial_catalog, "_datasets")
+
+    with pytest.raises(KedroPipelineModelError, match="retrain the model"):
+        cloudpickle.loads(cloudpickle.dumps(kedro_pipeline_model))
+
+
+@pytest.mark.parametrize("not_a_catalog", [None, {"a": MemoryDataset()}])
+def test_rebuild_catalog_returns_non_catalog_objects_unchanged(not_a_catalog):
+    assert _rebuild_catalog(not_a_catalog) is not_a_catalog

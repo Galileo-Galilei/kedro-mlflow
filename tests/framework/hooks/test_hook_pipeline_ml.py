@@ -389,7 +389,9 @@ def test_mlflow_hook_save_pipeline_ml_with_copy_mode(
             run_params=dummy_run_params, pipeline=pipeline_to_run, catalog=dummy_catalog
         )
 
-        mlflow_tracking_uri = (kedro_project_with_mlflow_conf / "mlruns").as_uri()
+        mlflow_tracking_uri = (
+            "sqlite:///" + (kedro_project_with_mlflow_conf / "mlflow.db").as_posix()
+        )
         mlflow.set_tracking_uri(mlflow_tracking_uri)
 
         loaded_model = mlflow.pyfunc.load_model(model_uri=f"runs:/{run_id}/model")
@@ -446,7 +448,9 @@ def test_mlflow_hook_save_pipeline_ml_with_default_copy_mode_assign(
             run_params=dummy_run_params, pipeline=pipeline_to_run, catalog=dummy_catalog
         )
 
-        mlflow_tracking_uri = (kedro_project_with_mlflow_conf / "mlruns").as_uri()
+        mlflow_tracking_uri = (
+            "sqlite:///" + (kedro_project_with_mlflow_conf / "mlflow.db").as_posix()
+        )
         mlflow.set_tracking_uri(mlflow_tracking_uri)
 
         loaded_model = mlflow.pyfunc.load_model(model_uri=f"runs:/{run_id}/model")

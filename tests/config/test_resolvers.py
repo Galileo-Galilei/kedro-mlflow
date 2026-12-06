@@ -32,7 +32,7 @@ def kedro_project_with_random_name(kedro_project):
     # kedro_project is a pytest.fixture in conftest
     dict_config = dict(
         server=dict(
-            mlflow_tracking_uri="mlruns",
+            mlflow_tracking_uri="sqlite:///mlflow.db",
             mlflow_registry_uri=None,
             credentials=None,
             request_header_provider=dict(type=None, pass_context=False, init_kwargs={}),
@@ -55,7 +55,9 @@ def kedro_project_with_random_name(kedro_project):
 
     _write_yaml(kedro_project / "conf" / "local" / "mlflow.yml", dict_config)
     expected = dict_config.copy()
-    expected["server"]["mlflow_tracking_uri"] = (kedro_project / "mlruns").as_uri()
+    expected["server"]["mlflow_tracking_uri"] = (
+        "sqlite:///" + (kedro_project / "mlflow.db").as_posix()
+    )
     return kedro_project
 
 

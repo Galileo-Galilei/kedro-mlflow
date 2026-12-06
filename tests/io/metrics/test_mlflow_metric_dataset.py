@@ -8,7 +8,7 @@ from kedro_mlflow.io.metrics import MlflowMetricDataset
 
 @pytest.fixture
 def mlflow_tracking_uri(tmp_path):
-    tracking_uri = (tmp_path / "mlruns").as_uri()
+    tracking_uri = "sqlite:///" + (tmp_path / "mlflow.db").as_posix()
     mlflow.set_tracking_uri(tracking_uri)
     return tracking_uri
 

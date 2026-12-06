@@ -89,7 +89,7 @@ def register_pipelines():
 
     mlflow_yml = """
     server:
-        mlflow_tracking_uri: mlruns
+        mlflow_tracking_uri: sqlite:///mlflow.db
     """
 
     kp_for_modelify = tmp_path / config["repo_name"]
@@ -198,7 +198,7 @@ def register_pipelines():
 
     mlflow_yml = """
     server:
-        mlflow_tracking_uri: mlruns
+        mlflow_tracking_uri: sqlite:///mlflow.db
     """
 
     kp_for_modelify_with_parameters = tmp_path / config["repo_name"]

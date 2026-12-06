@@ -13,7 +13,10 @@ from sklearn.linear_model import LinearRegression
 
 from kedro_mlflow.io.models import MlflowModelLocalFileSystemDataset
 from kedro_mlflow.mlflow import KedroPipelineModel
-from kedro_mlflow.mlflow.kedro_pipeline_model import KedroPipelineModelError
+from kedro_mlflow.mlflow.kedro_pipeline_model import (
+    KedroPipelineModelError,
+    _rebuild_catalog,
+)
 from kedro_mlflow.pipeline import pipeline_ml_factory
 
 
@@ -732,3 +735,8 @@ def test_kedro_pipeline_model_unpickling_unrecoverable_catalog(
 
     with pytest.raises(KedroPipelineModelError, match="retrain the model"):
         cloudpickle.loads(cloudpickle.dumps(kedro_pipeline_model))
+
+
+@pytest.mark.parametrize("not_a_catalog", [None, {"a": MemoryDataset()}])
+def test_rebuild_catalog_returns_non_catalog_objects_unchanged(not_a_catalog):
+    assert _rebuild_catalog(not_a_catalog) is not_a_catalog

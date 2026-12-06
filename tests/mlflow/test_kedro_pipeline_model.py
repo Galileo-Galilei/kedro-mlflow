@@ -1143,9 +1143,53 @@ def test_is_builtin_config(value, expected):
     assert _is_builtin_config(value) is expected
 
 
-def test_get_user_config_without_config_resolver():
-    # e.g. a custom catalog which is not a kedro DataCatalog
-    assert _get_user_config(object(), "model") is None
+class CustomCatalog(DataCatalog):
+    """A custom catalog (DATA_CATALOG_CLASS) with its own config_resolver"""
+
+    @property
+    def config_resolver(self):
+        raise NotImplementedError("No config resolver in this custom catalog")
+
+
+@pytest.mark.parametrize(
+    "catalog",
+    [object(), CustomCatalog({"model": MemoryDataset()})],
+)
+def test_get_user_config_without_kedro_config_resolver(catalog):
+    assert _get_user_config(catalog, "model") is None
+
+
+def test_kedro_pipeline_model_with_custom_catalog(tmp_path):
+    catalog = CustomCatalog(
+        {
+            "model": PickleDataset(filepath=(tmp_path / "model.pkl").as_posix()),
+            "data": MemoryDataset(),
+        }
+    )
+    catalog.save("model", 2)
+    kedro_pipeline_model = KedroPipelineModel(
+        pipeline=Pipeline(
+            [node(predict_fun, inputs=["model", "data"], outputs="predictions")]
+        ),
+        catalog=catalog,
+        input_name="data",
+    )
+    # the resolved config is used, and the model catalog is a kedro DataCatalog
+    state = kedro_pipeline_model.__getstate__()
+    assert state["catalog_config"]["model"]["type"] == (
+        "kedro_datasets.pickle.pickle_dataset.PickleDataset"
+    )
+    mlflow_model_path = (tmp_path / "mlflow_model").as_posix()
+    mlflow.pyfunc.save_model(
+        path=mlflow_model_path,
+        python_model=kedro_pipeline_model,
+        artifacts=kedro_pipeline_model.extract_pipeline_artifacts(),
+    )
+    loaded_model = mlflow.pyfunc.load_model(mlflow_model_path)
+    assert type(loaded_model.unwrap_python_model().initial_catalog) is DataCatalog
+    assert (loaded_model.predict(pd.DataFrame([1, 2])) == pd.DataFrame([2, 4])).all(
+        axis=None
+    )
 
 
 def test_get_resolved_config_of_a_non_dataset():

@@ -420,14 +420,19 @@ def _is_builtin_config(value: Any) -> bool:
 
 def _get_user_config(catalog: DataCatalog, name: str) -> Optional[dict]:
     """Retrieve the configuration of a dataset as written by the user (in the
-    ``catalog.yml`` or through a dataset factory), if it exists."""
-    config_resolver = getattr(catalog, "config_resolver", None)
-    if config_resolver is None:
+    ``catalog.yml`` or through a dataset factory), if it exists.
+
+    The catalog may be a custom catalog (any ``CatalogProtocol`` implementation,
+    see ``DATA_CATALOG_CLASS`` in kedro settings) without a kedro-like
+    ``config_resolver``: we then fall back to the resolved configuration."""
+    try:
+        config_resolver = catalog.config_resolver
+        config = config_resolver.config.get(name)
+        if config is None and config_resolver.match_dataset_pattern(name):
+            config = config_resolver.resolve_pattern(name)
+    except Exception:  # noqa: BLE001
         return None
-    config = config_resolver.config.get(name)
-    if config is None and config_resolver.match_dataset_pattern(name):
-        config = config_resolver.resolve_pattern(name)
-    return deepcopy(config) if config else None
+    return deepcopy(config) if isinstance(config, dict) and config else None
 
 
 def _get_resolved_config(name: str, dataset: Any) -> Optional[dict]:

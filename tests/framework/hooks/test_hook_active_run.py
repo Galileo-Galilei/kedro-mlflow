@@ -143,3 +143,55 @@ def test_hook_active_run_exists_with_different_tracking_uri(
                 mlflow.active_run().info.run_id
             )
             assert active_run.data.params == {"a": "1"}
+
+
+def test_hook_does_not_start_new_system_metrics_monitor_in_nodes(
+    monkeypatch,
+    kedro_project,
+    dummy_run_params,
+    dummy_node,
+    dummy_pipeline,
+    dummy_catalog,
+):
+    # the run is restarted in before_node_run for thread safety: this must not start
+    # a new SystemMetricsMonitor for each node, see
+    # https://github.com/Galileo-Galilei/kedro-mlflow/pull/647
+    # setting the env var with monkeypatch is equivalent to
+    # mlflow.enable_system_metrics_logging() without leaking to other tests
+    monkeypatch.setenv("MLFLOW_ENABLE_SYSTEM_METRICS_LOGGING", "true")
+    monitors = mlflow.tracking.fluent.run_id_to_system_metrics_monitor
+
+    bootstrap_project(kedro_project)
+    with KedroSession.create(
+        project_path=kedro_project,
+    ) as session:
+        context = session.load_context()
+
+        mlflow_node_hook = MlflowHook()
+        mlflow_node_hook.after_context_created(context)
+        mlflow_node_hook.before_pipeline_run(
+            run_params=dummy_run_params,
+            pipeline=dummy_pipeline,
+            catalog=dummy_catalog,
+        )
+        run_id = mlflow.active_run().info.run_id
+        # the monitor is started once, with the run at the beginning of the pipeline
+        pipeline_monitor = monitors[run_id]
+
+        for _ in range(2):
+            mlflow_node_hook.before_node_run(
+                node=dummy_node,
+                catalog=dummy_catalog,
+                inputs={"params:param1": 1, "foo": None, "parameters": {}},
+                is_async=False,
+            )
+            # the same monitor is still in use
+            assert monitors[run_id] is pipeline_monitor
+
+        mlflow_node_hook.after_pipeline_run(
+            run_params=dummy_run_params,
+            pipeline=dummy_pipeline,
+            catalog=dummy_catalog,
+        )
+        # the monitor is stopped with the run
+        assert run_id not in monitors

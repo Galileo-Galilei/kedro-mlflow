@@ -3,7 +3,6 @@ import webbrowser
 from logging import getLogger
 from pathlib import Path
 from platform import python_version
-from tempfile import TemporaryDirectory
 from typing import Optional, Union
 
 import click
@@ -315,48 +314,47 @@ def modelify(
                 0:1, :
             ]  # 0:1 forces a dataframe, iloc returns a Series which raises a mlflow error
 
-        with TemporaryDirectory() as tmp_dir:
-            # you can optionnally pass other arguments, like the "copy_mode" to be used for each dataset
-            kedro_pipeline_model = KedroPipelineModel(
-                pipeline=pipeline,
-                catalog=catalog,
-                input_name=input_name,
-                copy_mode=copy_mode,
-            )
+        # you can optionnally pass other arguments, like the "copy_mode" to be used for each dataset
+        kedro_pipeline_model = KedroPipelineModel(
+            pipeline=pipeline,
+            catalog=catalog,
+            input_name=input_name,
+            copy_mode=copy_mode,
+        )
 
-            artifacts = kedro_pipeline_model.extract_pipeline_artifacts(Path(tmp_dir))
+        artifacts = kedro_pipeline_model.extract_pipeline_artifacts()
 
-            log_model_kwargs = dict(
-                name=model_name or f"model-{pipeline_name}",
-                python_model=kedro_pipeline_model,
-                artifacts=artifacts,
-                code_paths=list(code_paths),
-                signature=model_signature,
-                input_example=input_example,
-                registered_model_name=registered_model_name,
-                await_registration_for=await_registration_for,
-            )
+        log_model_kwargs = dict(
+            name=model_name or f"model-{pipeline_name}",
+            python_model=kedro_pipeline_model,
+            artifacts=artifacts,
+            code_paths=list(code_paths),
+            signature=model_signature,
+            input_example=input_example,
+            registered_model_name=registered_model_name,
+            await_registration_for=await_registration_for,
+        )
 
-            if version.parse(f"{mlflow.__version__}") >= version.parse("1.20.0"):
-                log_model_kwargs["pip_requirements"] = pip_requirements
-                log_model_kwargs["extra_pip_requirements"] = extra_pip_requirements
+        if version.parse(f"{mlflow.__version__}") >= version.parse("1.20.0"):
+            log_model_kwargs["pip_requirements"] = pip_requirements
+            log_model_kwargs["extra_pip_requirements"] = extra_pip_requirements
 
-            if (
-                (conda_env is None)
-                and (pip_requirements is None)
-                and (extra_pip_requirements is None)
-            ):
-                conda_env = {
-                    "python": python_version(),
-                    "dependencies": [f"kedro=={kedro_version}"],
-                }
+        if (
+            (conda_env is None)
+            and (pip_requirements is None)
+            and (extra_pip_requirements is None)
+        ):
+            conda_env = {
+                "python": python_version(),
+                "dependencies": [f"kedro=={kedro_version}"],
+            }
 
-            log_model_kwargs["conda_env"] = conda_env
+        log_model_kwargs["conda_env"] = conda_env
 
-            model_info = mlflow.pyfunc.log_model(**log_model_kwargs)
-            LOGGER.info(
-                f"Model '{model_info.name}' successfully logged with model_id '{model_info.model_id}'"
-            )
+        model_info = mlflow.pyfunc.log_model(**log_model_kwargs)
+        LOGGER.info(
+            f"Model '{model_info.name}' successfully logged with model_id '{model_info.model_id}'"
+        )
 
 
 class KedroMlflowCliError(Exception):

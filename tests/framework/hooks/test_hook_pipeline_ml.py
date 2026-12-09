@@ -499,19 +499,25 @@ def test_mlflow_hook_save_pipeline_ml_with_parameters(
 
         current_run_id = mlflow.active_run().info.run_id
 
-        # This is what we want to test: model must be saved and the parameters automatically persisted on disk
+        # This is what we want to test: model must be saved with the parameters
         mlflow_hook.after_pipeline_run(
             run_params=dummy_run_params,
             pipeline=pipeline_ml_with_parameters,
             catalog=catalog_with_parameters,
         )
 
-        # the 2 parameters which are inputs of inference pipeline
-        # must have been persisted and logged inside the model's artifacts
+        # the 2 parameters which are inputs of inference pipeline are stored
+        # inside the model itself, not as pickled artifacts
         model = mlflow.pyfunc.load_model(f"runs:/{current_run_id}/model")
         assert set(
             model.metadata.to_dict()["flavors"]["python_function"]["artifacts"].keys()
-        ) == {"model", "params:stopwords", "params:threshold"}
+        ) == {"model"}
+        assert set(model.unwrap_python_model().initial_catalog.keys()) == {
+            "model",
+            "params:stopwords",
+            "params:threshold",
+            "data",
+        }
 
         # the model should be loadable and predict() should work (this tests KedroPipelineModel)
         assert model.predict(pd.DataFrame(data=[1], columns=["a"])).values[0][0] == 1

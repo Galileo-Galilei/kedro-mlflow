@@ -56,14 +56,18 @@ from mlflow.models import ModelSignature
 # pipeline_training is your PipelineML object, created as previsously
 catalog = load_context(".").io
 
+kedro_model = KedroPipelineModel(
+    pipeline=pipeline_training,
+    catalog=catalog,
+    input_name=pipeline_training.input_name,
+)
+
 # artifacts are all the inputs of the inference pipelines that are persisted in the catalog
-artifacts = pipeline_training.extract_pipeline_artifacts(catalog)
+artifacts = kedro_model.extract_pipeline_artifacts()
 
 # (optional) get the schema of the input dataset
 input_data = catalog.load(pipeline_training.input_name)
 model_signature = infer_signature(model_input=input_data)
-
-kedro_model = KedroPipelineModel(pipeline=pipeline_training, catalog=catalog)
 
 mlflow.pyfunc.log_model(
     artifact_path="model",
@@ -74,7 +78,7 @@ mlflow.pyfunc.log_model(
 )
 ```
 
-Note that you need to provide the ``log_model`` function a bunch of non trivial-to-retrieve informations (the conda environment, the "artifacts" i.e. the persisted data you need to reuse like tokenizers / ml models / encoders, the model signature i.e. the columns names and types...). The ``PipelineML`` object has methods like `extract_pipeline_artifacts` to help you, but it needs some work on your side.
+Note that you need to provide the ``log_model`` function a bunch of non trivial-to-retrieve informations (the conda environment, the "artifacts" i.e. the persisted data you need to reuse like tokenizers / ml models / encoders, the model signature i.e. the columns names and types...). The ``KedroPipelineModel`` object has methods like `extract_pipeline_artifacts` to help you, but it needs some work on your side.
 
 > Saving Kedro pipelines as Mlflow Model objects is convenient and enable pipeline serving serving. However, it does not does not solve the decorrelation between training and inference: each time one triggers a training pipeline, (s)he must think to save it immediately afterwards. Good news: triggering operations at some "execution moment" of a Kedro ``Pipeline`` (like after it finished runnning) is exactly what hooks are designed for!
 

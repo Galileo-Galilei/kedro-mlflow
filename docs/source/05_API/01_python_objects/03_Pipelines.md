@@ -54,8 +54,14 @@ from mlflow.models import ModelSignature
 # pipeline_training is your PipelineML object, created as previsously
 catalog = load_context(".").io
 
+kedro_model = KedroPipelineModel(
+    pipeline=pipeline_training,
+    catalog=catalog,
+    input_name=pipeline_training.input_name,
+)
+
 # artifacts are all the inputs of the inference pipelines that are persisted in the catalog
-artifacts = pipeline_training.extract_pipeline_artifacts(catalog)
+artifacts = kedro_model.extract_pipeline_artifacts()
 
 # get the schema of the input dataset
 input_data = catalog.load(pipeline_training.input_name)
@@ -63,7 +69,7 @@ model_signature = infer_signature(model_input=input_data)
 
 mlflow.pyfunc.log_model(
     artifact_path="model",
-    python_model=KedroPipelineModel(pipeline=pipeline_training, catalog=catalog),
+    python_model=kedro_model,
     artifacts=artifacts,
     conda_env={"python": "3.10.0", dependencies: ["kedro==0.18.11"]},
     signature=model_signature,

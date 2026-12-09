@@ -429,6 +429,8 @@ def test_modelify_with_infer_input_example(
 # 3 checks: success with pip requirements, fail with pip_requirements and conda_env, success with no conda_env
 def test_modelify_with_pip_requirements(monkeypatch, kp_for_modelify):
     monkeypatch.chdir(kp_for_modelify)
+    # the kedro project template no longer contains a requirements.txt since kedro 1.9.0
+    Path("requirements.txt").write_text(f"kedro=={kedro_version}\n")
 
     bootstrap_project(Path().cwd())
     with KedroSession.create(project_path=Path().cwd()) as session:

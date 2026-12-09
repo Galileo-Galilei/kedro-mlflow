@@ -84,3 +84,38 @@ def test_on_pipeline_error_marks_run_as_failed(
     assert mlflow.active_run() is None  # the run must have been closed
     assert len(pipeline_runs) == 1
     assert pipeline_runs[0].info.status == RunStatus.to_string(RunStatus.FAILED)
+
+
+@pytest.mark.parametrize(
+    "mock_failing_pipeline",
+    [_open_nested_run_and_fail, _close_all_runs_and_fail],
+    indirect=True,
+)
+@pytest.mark.parametrize("runner", [SequentialRunner, ThreadRunner])
+def test_on_pipeline_error_does_not_close_already_active_run(
+    kedro_project_with_mlflow_conf, mock_failing_pipeline, runner
+):
+    # e.g. a run opened by an orchestrator in the same process before "kedro run"
+    tracking_uri = (
+        "sqlite:///" + (kedro_project_with_mlflow_conf / "mlflow.db").as_posix()
+    )
+    mlflow.set_tracking_uri(tracking_uri)
+    already_active_run_id = mlflow.start_run().info.run_id
+
+    try:
+        bootstrap_project(kedro_project_with_mlflow_conf)
+        with KedroSession.create(
+            project_path=kedro_project_with_mlflow_conf
+        ) as session:
+            # the original error must be raised, not an error from the hook
+            with pytest.raises(ValueError, match="Let's make this pipeline fail"):
+                session.run(runner=runner())
+
+        run_status = (
+            MlflowClient(tracking_uri).get_run(already_active_run_id).info.status
+        )
+        # the run is owned by the caller: kedro-mlflow must not terminate it
+        assert run_status != RunStatus.to_string(RunStatus.FAILED)
+    finally:
+        while mlflow.active_run():
+            mlflow.end_run()

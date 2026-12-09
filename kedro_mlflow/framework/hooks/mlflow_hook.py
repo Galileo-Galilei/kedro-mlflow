@@ -488,7 +488,7 @@ class MlflowHook:
         if self._is_mlflow_enabled:
             if self._already_active_mlflow:
                 self._logger.warning(
-                    f"The run '{mlflow.active_run().info.run_id}' was already opened before launching 'kedro run' so it is not closed. You should close it manually."
+                    f"The run '{self.run_id}' was already opened before launching 'kedro run' so it is not closed. You should close it manually."
                 )
             else:
                 # first, close all runs within the thread

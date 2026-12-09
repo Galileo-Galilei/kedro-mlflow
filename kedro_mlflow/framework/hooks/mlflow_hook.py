@@ -492,6 +492,7 @@ class MlflowHook:
                 )
             else:
                 # first, close all runs within the thread
+                pipeline_run_id_is_closed = False
                 while mlflow.active_run():
                     current_run_id = mlflow.active_run().info.run_id
                     self._logger.info(

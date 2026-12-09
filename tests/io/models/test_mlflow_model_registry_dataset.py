@@ -1,17 +1,10 @@
-import re
-
 import mlflow
 import pytest
 from kedro.io.core import DatasetError
 from mlflow import MlflowClient
-from mlflow import __version__ as mlflow_version
 from sklearn.tree import DecisionTreeClassifier
 
 from kedro_mlflow.io.models import MlflowModelRegistryDataset
-
-MLFLOW_VERSION_TUPLE = tuple(
-    int(x) for x in re.findall("([0-9]+)\.([0-9]+)\.([0-9]+)", mlflow_version)[0]
-)
 
 
 def test_mlflow_model_registry_save_not_implemented(tmp_path):
@@ -33,14 +26,6 @@ def test_mlflow_model_registry_alias_and_stage_or_version_fails(tmp_path):
         )
 
 
-# this test is failing because of long standing issues like this :
-# https://github.com/pytest-dev/pytest/issues/7335
-# https://github.com/pytest-dev/pytest/issues/5160
-# To make logging occur, we need to from kedro.framework.projcet import LOGGING at the beginning
-# ironically, the sderr error reported by pytest shows that logging actually occurs!
-# If I remove with mlflow.start_run(), caplog is indeed not empty, it seems mlflow flushes the internal loger
-# probably related to https://github.com/mlflow/mlflow/issues/4957
-@pytest.mark.xfail
 def test_mlflow_model_registry_logs_run_id(caplog, tmp_path, monkeypatch):
     # we must change the working directory because when
     # using mlflow with a local database tracking, the artifacts
@@ -123,9 +108,6 @@ def test_mlflow_model_registry_load_given_stage_or_version(tmp_path, monkeypatch
     assert loaded_model.metadata.run_id == runs[1]
 
 
-@pytest.mark.skipif(
-    MLFLOW_VERSION_TUPLE < (2, 9, 0), reason="Requires mlflow 2.9.0 or higher"
-)
 def test_mlflow_model_registry_load_given_alias(tmp_path, monkeypatch):
     # we must change the working directory because when
     # using mlflow with a local database tracking, the artifacts

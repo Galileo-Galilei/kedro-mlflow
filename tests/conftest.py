@@ -16,6 +16,19 @@ from kedro_mlflow.framework.cli.cli_utils import write_jinja_template
 _FAKE_PROJECT_NAME = "fake_project"
 
 
+@pytest.fixture(autouse=True, scope="session")
+def disable_telemetry():
+    # kedro-telemetry and mlflow send usage data when a session is created
+    # or a model is logged: the test suite must not send any
+    previous_value = os.environ.get("DO_NOT_TRACK")
+    os.environ["DO_NOT_TRACK"] = "true"
+    yield
+    if previous_value is None:
+        os.environ.pop("DO_NOT_TRACK", None)
+    else:
+        os.environ["DO_NOT_TRACK"] = previous_value
+
+
 @pytest.fixture(scope="session")
 def template_sqlite_db(tmp_path_factory):
     """Create an empty and fully migrated mlflow sqlite database once per session.

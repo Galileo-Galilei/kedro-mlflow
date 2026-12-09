@@ -8,7 +8,11 @@
 -   :sparkles: Relative sqlite uris (e.g. ``sqlite:///mlflow.db``) in ``mlflow.yml`` are now resolved from the root of the project instead of the current working directory ([#696](https://github.com/Galileo-Galilei/kedro-mlflow/issues/696))
 -   :bug: ``kedro mlflow ui`` is launched from the root of the project ([#696](https://github.com/Galileo-Galilei/kedro-mlflow/issues/696))
 -   :sparkles: The ``DataCatalog`` of a ``KedroPipelineModel`` (and thus of models logged with ``pipeline_ml_factory``) is no longer pickled: each dataset is stored as its configuration (the one of the ``catalog.yml`` when possible) and the catalog is recreated with the installed ``kedro`` version when the model is loaded, so models can be loaded with newer ``kedro`` versions. Datasets which cannot be described with builtin types fall back to pickle with a warning, and credentials are never stored in the model ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
--   :recycle: Parameters of the inference pipeline are stored as raw values inside the model instead of being logged as ``params_<name>.pkl`` artifacts, which were never read. The ``parameters_saving_folder`` argument of ``KedroPipelineModel.extract_pipeline_artifacts`` is deprecated and ignored ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
+-   :recycle: Parameters of the inference pipeline are stored as raw values inside the model instead of being logged as ``params_<name>.pkl`` artifacts, which were never read ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
+
+### Removed
+
+-   :boom: The ``parameters_saving_folder`` argument of ``KedroPipelineModel.extract_pipeline_artifacts`` is removed, since parameters are no longer logged as artifacts. Remove it from your calls. Models logged with previous versions can still be loaded ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
 
 ### Fixed
 

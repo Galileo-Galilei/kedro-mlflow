@@ -1,7 +1,6 @@
 import logging
 import os
 import re
-import warnings
 from copy import deepcopy
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -247,24 +246,11 @@ class KedroPipelineModel(PythonModel):
 
         return sub_catalog
 
-    def extract_pipeline_artifacts(
-        self, parameters_saving_folder: Optional[Path] = None
-    ) -> dict[str, str]:
+    def extract_pipeline_artifacts(self) -> dict[str, str]:
         """Return the mlflow artifacts of the model, i.e. the uris of the persisted
-        inputs of the inference pipeline.
-
-        Args:
-            parameters_saving_folder (Optional[Path]): Deprecated and ignored.
-                Parameters are no longer logged as pickle artifacts: they are
-                stored in the model itself. It will be removed in kedro-mlflow 3.0.0.
+        inputs of the inference pipeline. Parameters are not artifacts: they are
+        stored in the model itself.
         """
-        if parameters_saving_folder is not None:
-            warnings.warn(
-                "'parameters_saving_folder' is deprecated and ignored: parameters "
-                "are stored in the model itself. It will be removed in kedro-mlflow 3.0.0.",
-                DeprecationWarning,
-                stacklevel=2,
-            )
         artifacts = {}
         for name, dataset in self.initial_catalog.items():
             if name != self.input_name and not name.startswith("params:"):

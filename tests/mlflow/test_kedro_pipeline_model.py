@@ -2,6 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pickle
+from contextlib import contextmanager
 from pathlib import PurePosixPath
 
 import cloudpickle
@@ -668,15 +669,15 @@ def _make_catalog_stale(catalog):
             delattr(catalog, attr)
 
 
-@pytest.fixture
-def legacy_pickling(monkeypatch):
+@contextmanager
+def legacy_pickling():
     """Pickle KedroPipelineModel like kedro-mlflow<2.1.0 did, i.e. with its raw
-    ``__dict__`` (including the kedro ``DataCatalog`` objects).
-    Call the returned function to restore the current behaviour before loading."""
-    monkeypatch.setattr(
-        KedroPipelineModel, "__getstate__", lambda self: self.__dict__.copy()
-    )
-    return monkeypatch.undo
+    ``__dict__`` (including the kedro ``DataCatalog`` objects)."""
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(
+            KedroPipelineModel, "__getstate__", lambda self: self.__dict__.copy()
+        )
+        yield
 
 
 @pytest.mark.parametrize(
@@ -697,7 +698,7 @@ def legacy_pickling(monkeypatch):
     ],
 )
 def test_kedro_pipeline_model_load_legacy_model_pickled_with_older_kedro(
-    tmp_path, legacy_pickling, pipeline, catalog, input_name, result
+    tmp_path, pipeline, catalog, input_name, result
 ):
     kedro_pipeline_model = KedroPipelineModel(
         pipeline=pipeline, catalog=catalog, input_name=input_name
@@ -719,12 +720,12 @@ def test_kedro_pipeline_model_load_legacy_model_pickled_with_older_kedro(
     _make_catalog_stale(kedro_pipeline_model.loaded_catalog)
 
     model_path = (tmp_path / "model").as_posix()
-    mlflow.pyfunc.save_model(
-        path=model_path,
-        python_model=kedro_pipeline_model,
-        artifacts=artifacts,
-    )
-    legacy_pickling()  # restore current pickling before loading
+    with legacy_pickling():
+        mlflow.pyfunc.save_model(
+            path=model_path,
+            python_model=kedro_pipeline_model,
+            artifacts=artifacts,
+        )
 
     loaded_model = mlflow.pyfunc.load_model(model_path)
 
@@ -734,7 +735,7 @@ def test_kedro_pipeline_model_load_legacy_model_pickled_with_older_kedro(
 
 
 def test_kedro_pipeline_model_legacy_unpickling_rebuilds_catalogs(
-    legacy_pickling, pipeline_inference_dummy, dummy_catalog
+    pipeline_inference_dummy, dummy_catalog
 ):
     kedro_pipeline_model = KedroPipelineModel(
         pipeline=pipeline_inference_dummy,
@@ -745,8 +746,8 @@ def test_kedro_pipeline_model_legacy_unpickling_rebuilds_catalogs(
     # this attribute did not exist in kedro-mlflow<2.1.0
     del kedro_pipeline_model._dataset_configs
 
-    pickled_model = cloudpickle.dumps(kedro_pipeline_model)
-    legacy_pickling()
+    with legacy_pickling():
+        pickled_model = cloudpickle.dumps(kedro_pipeline_model)
     unpickled_model = cloudpickle.loads(pickled_model)
 
     # the rebuilt catalog is a fully functional DataCatalog of the installed kedro version
@@ -764,7 +765,7 @@ def test_kedro_pipeline_model_legacy_unpickling_rebuilds_catalogs(
 
 
 def test_kedro_pipeline_model_legacy_unpickling_unrecoverable_catalog(
-    legacy_pickling, pipeline_inference_dummy, dummy_catalog
+    pipeline_inference_dummy, dummy_catalog
 ):
     kedro_pipeline_model = KedroPipelineModel(
         pipeline=pipeline_inference_dummy,
@@ -772,8 +773,8 @@ def test_kedro_pipeline_model_legacy_unpickling_unrecoverable_catalog(
         input_name="raw_data",
     )
     delattr(kedro_pipeline_model.initial_catalog, "_datasets")
-    pickled_model = cloudpickle.dumps(kedro_pipeline_model)
-    legacy_pickling()
+    with legacy_pickling():
+        pickled_model = cloudpickle.dumps(kedro_pipeline_model)
 
     with pytest.raises(KedroPipelineModelError, match="retrain the model"):
         cloudpickle.loads(pickled_model)
@@ -861,10 +862,9 @@ def test_kedro_pipeline_model_no_params_artifacts(
         catalog=catalog_with_parameters,
         input_name="data",
     )
-    with pytest.deprecated_call():
-        artifacts = kedro_pipeline_model.extract_pipeline_artifacts(tmp_path)
+    artifacts = kedro_pipeline_model.extract_pipeline_artifacts()
     assert set(artifacts.keys()) == {"model"}
-    assert list(tmp_path.glob("params_*.pkl")) == []
+    assert list(tmp_path.rglob("params_*.pkl")) == []
 
 
 def test_kedro_pipeline_model_uses_user_config(tmp_path):
@@ -925,7 +925,7 @@ def test_kedro_pipeline_model_user_config_overridden_by_another_class(tmp_path):
     assert config["type"] == "kedro_datasets.pandas.csv_dataset.CSVDataset"
 
 
-def test_kedro_pipeline_model_unwraps_mlflow_artifact_dataset(tmp_path):
+def test_kedro_pipeline_model_unwraps_mlflow_artifact_dataset(tmp_path, mlflow_client):
     model_path = (tmp_path / "model.pkl").as_posix()
     catalog = DataCatalog.from_config(
         {
@@ -951,7 +951,8 @@ def test_kedro_pipeline_model_unwraps_mlflow_artifact_dataset(tmp_path):
     }
     assert state["pickled_datasets"] == {}
 
-    catalog.save("model", 2)
+    with mlflow.start_run():  # MlflowArtifactDataset logs the model in a run
+        catalog.save("model", 2)
     mlflow_model_path = (tmp_path / "mlflow_model").as_posix()
     mlflow.pyfunc.save_model(
         path=mlflow_model_path,

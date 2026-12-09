@@ -32,6 +32,7 @@ from kedro_mlflow.io.metrics import (
     MlflowMetricsHistoryDataset,
 )
 from kedro_mlflow.mlflow import KedroPipelineModel
+from kedro_mlflow.mlflow.kedro_pipeline_model import _check_inference_datasets
 from kedro_mlflow.pipeline.pipeline_ml import PipelineML
 
 
@@ -237,6 +238,16 @@ class MlflowHook:
         )
 
         if self._is_mlflow_enabled:
+            if isinstance(pipeline, PipelineML):
+                # fail or warn before the training rather than when the model
+                # is logged at the end of the run. This is done before starting
+                # the mlflow run to avoid leaving it open if the check fails
+                _check_inference_datasets(
+                    pipeline=pipeline.inference,
+                    catalog=catalog,
+                    input_name=pipeline.input_name,
+                )
+
             # params for further for node logging
             self.flatten = self.mlflow_config.tracking.params.dict_params.flatten
             self.recursive = self.mlflow_config.tracking.params.dict_params.recursive

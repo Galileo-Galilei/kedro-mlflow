@@ -35,7 +35,7 @@ Now each time you will run ``kedro run --pipeline=training`` (provided you regis
 Note that:
 
 - the `inference` pipeline `input_name` can be a `MemoryDataset` and it belongs to inference pipeline `inputs`
-- Apart form `input_name`, all other `inference` pipeline `inputs` must be persisted locally on disk (i.e. it must not be `MemoryDataset` and must have a local `filepath`)
+- Apart form `input_name`, all other `inference` pipeline `inputs` must be persisted locally on disk (i.e. it must not be `MemoryDataset` and must have a local `filepath`). This is checked at the start of `kedro run`, before the training
 - the `inference` pipeline `inputs` must belong to training `outputs` (vectorizer, binarizer, machine learning model...)
 - the `inference` pipeline must have one and only one `output`
 

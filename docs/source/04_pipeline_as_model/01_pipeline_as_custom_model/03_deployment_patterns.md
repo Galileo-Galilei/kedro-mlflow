@@ -153,7 +153,7 @@ You can pass any kedro runner, or even a custom runner by using the path to the 
 Yes, within the same major version of ``kedro``. Since ``kedro-mlflow==2.1.0``, the ``DataCatalog`` of the model is not pickled: each dataset is stored as its configuration (as written in your ``catalog.yml`` when possible, else built from the dataset init arguments), and the catalog is recreated with the installed ``kedro`` version when the model is loaded. Parameters are stored as raw values inside the model. Models logged with older ``kedro-mlflow`` versions are also rebuilt on a best effort basis.
 
 ```{warning}
-- A dataset which cannot be described with builtin types only (e.g. a dataset which takes a python object as argument) is still pickled in the model, and a warning is raised when the model is created. Such a model may not be loadable with another version of ``kedro`` or of the dataset library.
+- A dataset which cannot be described with builtin types only (e.g. a dataset which takes a python object as argument) is still pickled in the model, and a warning is raised when the model is created. With ``pipeline_ml_factory``, this warning is also raised at the start of ``kedro run``, before the training. Such a model may not be loadable with another version of ``kedro`` or of the dataset library: declare the dataset in your ``catalog.yml`` with builtin arguments only to avoid it.
 - Credentials are never stored in the model: the inputs of the inference pipeline are logged as local mlflow artifacts and do not need them.
 - The classes of your datasets and the functions of your nodes must still be importable when the model is loaded.
 ```

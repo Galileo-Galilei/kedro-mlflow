@@ -2,7 +2,7 @@ import os
 from contextlib import contextmanager
 from logging import getLogger
 from pathlib import Path, PurePath
-from typing import Optional
+from typing import Literal, Optional
 from urllib.parse import urlparse
 
 import mlflow
@@ -14,8 +14,7 @@ from mlflow.tracking.client import MlflowClient
 from mlflow.tracking.request_header.abstract_request_header_provider import (
     RequestHeaderProvider,
 )
-from pydantic import BaseModel, PrivateAttr, StrictBool
-from typing_extensions import Literal
+from pydantic import BaseModel, ConfigDict, PrivateAttr, StrictBool
 
 LOGGER = getLogger(__name__)
 
@@ -37,10 +36,8 @@ class RequestHeaderProviderOptions(BaseModel):
     pass_context: bool = False
     init_kwargs: dict[str, str] = {}
 
-    class Config:
-        extra = "forbid"
-        # necessary to check instance of RequestHeaderProvider:
-        arbitrary_types_allowed = "allowed"
+    # arbitrary types are necessary to check instance of RequestHeaderProvider
+    model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
 
 
 class MlflowServerOptions(BaseModel):
@@ -53,8 +50,7 @@ class MlflowServerOptions(BaseModel):
     )
     _mlflow_client: MlflowClient = PrivateAttr()
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class DisableTrackingOptions(BaseModel):
@@ -62,16 +58,14 @@ class DisableTrackingOptions(BaseModel):
     pipelines: list[str] = []
     disable_autologging: bool = True
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class CreateExperimentOptions(BaseModel):
     artifact_location: Optional[str] = None
     tags: Optional[dict] = None
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class ExperimentOptions(BaseModel):
@@ -83,8 +77,7 @@ class ExperimentOptions(BaseModel):
     # a database connection when creating the object
     # it will be instantiated on setup() call
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class RunOptions(BaseModel):
@@ -92,8 +85,7 @@ class RunOptions(BaseModel):
     name: Optional[str] = None
     nested: StrictBool = True
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class dictParamsOptions(BaseModel):
@@ -101,16 +93,14 @@ class dictParamsOptions(BaseModel):
     recursive: StrictBool = True
     sep: str = "."
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class MlflowParamsOptions(BaseModel):
     dict_params: dictParamsOptions = dictParamsOptions()
     long_params_strategy: Literal["fail", "truncate", "tag"] = "fail"
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class MlflowTrackingOptions(BaseModel):
@@ -120,16 +110,14 @@ class MlflowTrackingOptions(BaseModel):
     run: RunOptions = RunOptions()
     params: MlflowParamsOptions = MlflowParamsOptions()
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class UiOptions(BaseModel):
     port: str = "5000"
     host: str = "127.0.0.1"
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class KedroMlflowConfig(BaseModel):
@@ -137,11 +125,9 @@ class KedroMlflowConfig(BaseModel):
     tracking: MlflowTrackingOptions = MlflowTrackingOptions()
     ui: UiOptions = UiOptions()
 
-    class Config:
-        # force triggering type control when setting value instead of init
-        validate_assignment = True
-        # raise an error if an unknown key is passed to the constructor
-        extra = "forbid"
+    # validate_assignment: force triggering type control when setting value instead of init
+    # extra="forbid": raise an error if an unknown key is passed to the constructor
+    model_config = ConfigDict(validate_assignment=True, extra="forbid")
 
     def setup(self, context):
         """Setup all the mlflow configuration"""

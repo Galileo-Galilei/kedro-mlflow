@@ -16,7 +16,7 @@ from kedro_mlflow.config.kedro_mlflow_config import (
 
 def test_kedro_mlflow_config_init():
     config = KedroMlflowConfig()
-    assert config.dict() == dict(
+    assert config.model_dump() == dict(
         server=dict(
             mlflow_tracking_uri=None,  # not setup, not modified yet
             mlflow_registry_uri=None,
@@ -320,9 +320,9 @@ def test_kedro_mlflow_config_validate_uri_databricks(kedro_project_with_mlflow_c
 
 def test_from_dict_to_dict_idempotent(kedro_project_with_mlflow_conf):
     config = KedroMlflowConfig()
-    original_config_dict = config.dict()
+    original_config_dict = config.model_dump()
     # modify config
-    reloaded_config = KedroMlflowConfig.parse_obj(original_config_dict)
+    reloaded_config = KedroMlflowConfig.model_validate(original_config_dict)
     assert config == reloaded_config
 
 

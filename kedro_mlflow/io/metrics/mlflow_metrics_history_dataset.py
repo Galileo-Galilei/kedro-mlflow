@@ -123,9 +123,6 @@ class MlflowMetricsHistoryDataset(AbstractDataset):
         """
         client = MlflowClient()
         all_metrics_keys = client.get_run(self.run_id).data.metrics.keys()
-        # all_metrics = client._tracking_client.store.get_all_metrics(
-        #     run_uuid=self.run_id
-        # )
         return any(self._is_dataset_metric(x) for x in all_metrics_keys)
 
     def _describe(self) -> dict[str, Any]:
@@ -146,30 +143,6 @@ class MlflowMetricsHistoryDataset(AbstractDataset):
             key str: The name of a mlflow metric registered in the run
         """
         return self._prefix is None or (self._prefix and key.startswith(self._prefix))
-
-    # @staticmethod
-    # def _update_metric(
-    #     metrics: list[mlflow.entities.Metric], dataset: Metricsdict = {}
-    # ) -> Metricsdict:
-    #     """Update metric in given dataset.
-
-    #     Args:
-    #         metrics (list[mlflow.entities.Metric]): list with MLflow metric objects.
-    #         dataset (Metricsdict): dictionary contains MLflow metrics dataset.
-
-    #     Returns:
-    #         Metricsdict: dictionary with MLflow metrics dataset.
-    #     """
-    #     for metric in metrics:
-    #         metric_dict = {"step": metric.step, "value": metric.value}
-    #         if metric.key in dataset:
-    #             if isinstance(dataset[metric.key], list):
-    #                 dataset[metric.key].append(metric_dict)
-    #             else:
-    #                 dataset[metric.key] = [dataset[metric.key], metric_dict]
-    #         else:
-    #             dataset[metric.key] = metric_dict
-    #     return dataset
 
     @staticmethod
     def _convert_metric_history_to_list_or_dict(

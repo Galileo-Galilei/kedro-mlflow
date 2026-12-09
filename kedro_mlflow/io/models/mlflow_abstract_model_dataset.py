@@ -99,22 +99,6 @@ class MlflowAbstractModelDataSet(AbstractVersionedDataset):
     def _mlflow_model_module(self):
         return self._import_module(self._flavor)
 
-    # TODO: check with Kajetan what was originally intended here
-    # @classmethod
-    # def _parse_args(cls, kwargs_dict: dict[str, Any]) -> dict[str, Any]:
-    #     parsed_kargs = {}
-    #     for key, value in kwargs_dict.items():
-    #         if key.endswith("_args"):
-    #             continue
-    #         if f"{key}_args" in kwargs_dict:
-    #             new_value = cls._import_module(value)(
-    #                 MlflowModelDataSet._parse_args(kwargs_dict[f"{key}_args"])
-    #             )
-    #             parsed_kargs[key] = new_value
-    #         else:
-    #             parsed_kargs[key] = value
-    #     return parsed_kargs
-
     @staticmethod
     def _import_module(import_path: str) -> Any:
         exists = find_spec(import_path)

@@ -41,7 +41,7 @@ class MlflowHook:
         self.flatten = False
         self.recursive = True
         self.sep = "."
-        self.long_parameters_strategy = "fail"
+        self.long_params_strategy = "fail"
         self.run_id = None  # we store the run_id because the hook is stateful and we need to keep track of the active run between the different threads
 
     @property
@@ -528,7 +528,7 @@ class MlflowHook:
             # Replace invalid characters with underscore
             sanitized_name = re.sub(replacement_pattern, "_", name)
             self._logger.warning(
-                f"'{name}' is not a valid name for a mlflow paramter. It is renamed as '{sanitized_name}'"
+                f"'{name}' is not a valid name for a mlflow parameter. It is renamed as '{sanitized_name}'"
             )
             return sanitized_name
 

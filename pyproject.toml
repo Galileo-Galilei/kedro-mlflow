@@ -48,20 +48,20 @@ dynamic = ["readme", "version"]
 
 [project.optional-dependencies]
 test = [
-    "pytest>=5.4.0, <9.0.0",
-    "pytest-cov>=2.8.0, <7.0.0",
+    "pytest>=5.4.0, <10.0.0",
+    "pytest-cov>=2.8.0, <8.0.0",
     "pytest-lazy-fixtures>=1.0.0, <2.0.0", # pytest==8.0.0 breaks pytest-lazy-fixture (without final S) : https://github.com/TvoroG/pytest-lazy-fixture/issues/65
     "pytest-mock>=3.1.0, <4.0.0",
     "pytest-xdist>=3.0.0,<4.0.0",  # mess up the test readibility in the console but is much faster for the CI with "-n auto" option
     "ruff>=0.5.0,<1.0.0",  # ensure consistency with pre-commit
-    "scikit-learn>=0.23.0, <1.7.0",
+    "scikit-learn>=0.23.0, <2.0.0",
     "kedro-datasets[pandas.CSVDataSet]>=8.0.0",
 ]
 
 doc = [
     "sphinx>=4.5.0,<9.0.0",
     "sphinx-markdown-tables~=0.0.15",
-    "sphinx-click>=3.1,<6.1",
+    "sphinx-click>=3.1,<6.3",
     "sphinx_copybutton~=0.5.0",
     "myst-parser>=0.17.2,<4.1.0",
     "sphinx_design>=0.6.0,<0.7.0",

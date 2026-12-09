@@ -17,6 +17,7 @@
 ### Fixed
 
 -   :bug: Models logged with `pipeline_ml_factory` or `KedroPipelineModel` can be loaded again after a `kedro` upgrade: the pickled `DataCatalog` is now rebuilt with the installed `kedro` version when the model is loaded, instead of failing with an `AttributeError` (e.g. models logged with `kedro<1.6.0` loaded with `kedro>=1.6.0`, or `kedro<1.8.0` with `kedro>=1.8.0`). This also applies to models logged with previous `kedro-mlflow` versions ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
+-   :bug: When system metrics logging is enabled, the mlflow run restarted before each node no longer starts a new `SystemMetricsMonitor`, which made pipelines slower at each node until they stopped progressing ([#647](https://github.com/Galileo-Galilei/kedro-mlflow/pull/647))
 
 ## [2.0.3] - 2026-05-10
 

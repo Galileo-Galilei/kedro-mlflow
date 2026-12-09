@@ -15,7 +15,7 @@ requires-python = ">=3.10"
 dependencies = [
     "kedro>=1.0.0, <2.0.0",
     "mlflow>=3.0.0, <4.0.0",
-    "pydantic>=1.0.0, <3.0.0",
+    "pydantic>=2.0.0, <3.0.0",  # mlflow>=3 already requires pydantic>=2
 ]
 keywords = [
     "kedro-plugin",

@@ -1,4 +1,7 @@
+from kedro_mlflow.io._logging_activation import LoggingActivationMixin
+
+
 def switch_catalog_logging(catalog, logging_flag=True):
-    for name, dataset in catalog.items():
-        if type(dataset).__name__.startswith("Mlflow"):
-            catalog[name]._logging_activated = logging_flag
+    for dataset in catalog.values():
+        if isinstance(dataset, LoggingActivationMixin):
+            dataset._logging_activated = logging_flag

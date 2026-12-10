@@ -7,12 +7,14 @@ from mlflow.entities import Metric
 from mlflow.tracking import MlflowClient
 from mlflow.utils.time import get_current_time_millis
 
+from kedro_mlflow.io._logging_activation import LoggingActivationMixin
+
 MetricItem = Union[dict[str, float], list[dict[str, float]]]
 MetricTuple = Tuple[str, float, int]
 Metricsdict = dict[str, MetricItem]
 
 
-class MlflowMetricsHistoryDataset(AbstractDataset):
+class MlflowMetricsHistoryDataset(LoggingActivationMixin, AbstractDataset):
     """This class represent MLflow metrics dataset."""
 
     def __init__(
@@ -29,7 +31,6 @@ class MlflowMetricsHistoryDataset(AbstractDataset):
         """
         self._prefix = prefix
         self.run_id = run_id
-        self._logging_activated = True  # by default, logging is activated!
         self.metadata = metadata
 
     @property
@@ -53,19 +54,6 @@ class MlflowMetricsHistoryDataset(AbstractDataset):
     @run_id.setter
     def run_id(self, run_id):
         self._run_id = run_id
-
-    # we want to be able to turn logging off for an entire pipeline run
-    # To avoid that a single call to a dataset in the catalog creates a new run automatically
-    # we want to be able to turn everything off
-    @property
-    def _logging_activated(self):
-        return self.__logging_activated
-
-    @_logging_activated.setter
-    def _logging_activated(self, flag):
-        if not isinstance(flag, bool):
-            raise ValueError(f"_logging_activated must be a boolean, got {type(flag)}")
-        self.__logging_activated = flag
 
     def _load(self) -> Metricsdict:
         """Load MlflowMetricDataSet.

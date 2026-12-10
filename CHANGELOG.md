@@ -19,6 +19,7 @@
 -   :zap: ``MlflowMetricDataset.save`` makes one request less to the tracking server: it no longer fetches the whole run to check whether the metric exists before fetching its history ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 -   :zap: The experiment of ``mlflow.yml`` is fetched by name once instead of three times when the session starts: it is then set as active with its id, which returns the up-to-date experiment ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 -   :arrow_up: ``kedro-mlflow`` requires ``pydantic>=2.0.0``, which was already required by ``mlflow>=3.0.0``. The configuration no longer uses the deprecated pydantic v1 API, and the ``km.random_name`` resolver is registered with ``OmegaConf.register_resolver`` when available (``omegaconf>=2.4``), which removes deprecation warnings at each session ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
+-   :recycle: The activation of the mlflow logging of the ``kedro-mlflow`` datasets is shared in a single mixin instead of being copied in 4 classes, and the datasets whose logging is switched off when the tracking is disabled are detected with ``isinstance`` instead of a class name starting with ``Mlflow`` ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 
 ### Removed
 

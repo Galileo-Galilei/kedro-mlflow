@@ -347,15 +347,31 @@ class MlflowHook:
                 self.sanitize_param_name(k): v for k, v in params_inputs.items()
             }
 
-            # logging parameters based on defined strategy
+            # logging parameters based on defined strategy, with one request
+            # for all the params (and one for all the tags) of the node
+            # instead of one request per parameter
+            params_to_log = {}
+            tags_to_set = {}
             for k, v in params_inputs.items():
-                self._log_param(k, v)
+                self._dispatch_param(k, v, params_to_log, tags_to_set)
+            if params_to_log:
+                mlflow.log_params(params_to_log)
+            if tags_to_set:
+                mlflow.set_tags(tags_to_set)
 
-    def _log_param(self, name: str, value: Union[dict, int, bool, str]) -> None:
+    def _dispatch_param(
+        self,
+        name: str,
+        value: Union[dict, int, bool, str],
+        params_to_log: dict[str, Any],
+        tags_to_set: dict[str, Any],
+    ) -> None:
+        """Add the parameter to the params or the tags to log, according to its
+        length and the ``long_params_strategy``."""
         str_value = str(value)
         str_value_length = len(str_value)
         if str_value_length <= MAX_PARAM_VAL_LENGTH:
-            return mlflow.log_param(name, value)
+            params_to_log[name] = value
         elif self.long_params_strategy == "fail":
             raise ValueError(
                 f"Parameter '{name}' length is {str_value_length}, "
@@ -367,12 +383,12 @@ class MlflowHook:
             self._logger.warning(
                 f"Parameter '{name}' (value length {str_value_length}) is set as a tag."
             )
-            mlflow.set_tag(name, value)
+            tags_to_set[name] = value
         elif self.long_params_strategy == "truncate":
             self._logger.warning(
                 f"Parameter '{name}' (value length {str_value_length}) is truncated to its {MAX_PARAM_VAL_LENGTH} first characters."
             )
-            mlflow.log_param(name, str_value[0:MAX_PARAM_VAL_LENGTH])
+            params_to_log[name] = str_value[0:MAX_PARAM_VAL_LENGTH]
 
     @hook_impl
     def after_pipeline_run(

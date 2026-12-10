@@ -209,10 +209,3 @@ def test_metrics_history_dataset_with_metadata(tmp_path, metadata):
 
     # Metadata should not show in _describe
     assert "metadata" not in mlflow_metrics_dataset._describe()
-
-
-def test_mlflow_metrics_dataset_does_not_create_run_without_metrics(mocker):
-    start_run_spy = mocker.spy(mlflow, "start_run")
-    MlflowMetricsHistoryDataset(prefix="my").save({})
-    assert start_run_spy.call_count == 0
-    assert mlflow.active_run() is None

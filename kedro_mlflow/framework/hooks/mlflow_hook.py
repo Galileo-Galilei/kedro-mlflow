@@ -1,7 +1,7 @@
 import os
 import re
 from logging import Logger, getLogger
-from typing import Any, Union
+from typing import Any
 
 import mlflow
 from kedro.config import MissingConfigException
@@ -341,31 +341,40 @@ class MlflowHook:
             }
 
             # logging parameters based on defined strategy
-            for k, v in params_inputs.items():
-                self._log_param(k, v)
+            self._log_params(params_inputs)
 
-    def _log_param(self, name: str, value: Union[dict, int, bool, str]) -> None:
-        str_value = str(value)
-        str_value_length = len(str_value)
-        if str_value_length <= MAX_PARAM_VAL_LENGTH:
-            return mlflow.log_param(name, value)
-        elif self.long_params_strategy == "fail":
-            raise ValueError(
-                f"Parameter '{name}' length is {str_value_length}, "
-                f"while mlflow forces it to be lower than '{MAX_PARAM_VAL_LENGTH}'. "
-                "If you want to bypass it, try to change 'long_params_strategy' to"
-                " 'tag' or 'truncate' in the 'mlflow.yml'configuration file."
-            )
-        elif self.long_params_strategy == "tag":
-            self._logger.warning(
-                f"Parameter '{name}' (value length {str_value_length}) is set as a tag."
-            )
-            mlflow.set_tag(name, value)
+    def _log_params(self, params: dict[str, Any]) -> None:
+        """Log all the parameters of a node with a single request. Parameters
+        too long for mlflow are handled according to ``long_params_strategy``."""
+        long_params = {
+            k: str(v) for k, v in params.items() if len(str(v)) > MAX_PARAM_VAL_LENGTH
+        }
+        for name, value in long_params.items():
+            if self.long_params_strategy == "fail":
+                raise ValueError(
+                    f"Parameter '{name}' length is {len(value)}, "
+                    f"while mlflow forces it to be lower than '{MAX_PARAM_VAL_LENGTH}'. "
+                    "If you want to bypass it, try to change 'long_params_strategy' to"
+                    " 'tag' or 'truncate' in the 'mlflow.yml'configuration file."
+                )
+            elif self.long_params_strategy == "tag":
+                self._logger.warning(
+                    f"Parameter '{name}' (value length {len(value)}) is set as a tag."
+                )
+            elif self.long_params_strategy == "truncate":
+                self._logger.warning(
+                    f"Parameter '{name}' (value length {len(value)}) is truncated to its {MAX_PARAM_VAL_LENGTH} first characters."
+                )
+
+        if self.long_params_strategy == "tag":
+            params = {k: v for k, v in params.items() if k not in long_params}
+            mlflow.set_tags(long_params)
         elif self.long_params_strategy == "truncate":
-            self._logger.warning(
-                f"Parameter '{name}' (value length {str_value_length}) is truncated to its {MAX_PARAM_VAL_LENGTH} first characters."
-            )
-            mlflow.log_param(name, str_value[0:MAX_PARAM_VAL_LENGTH])
+            truncated_params = {
+                k: v[:MAX_PARAM_VAL_LENGTH] for k, v in long_params.items()
+            }
+            params = {**params, **truncated_params}
+        mlflow.log_params(params)
 
     @hook_impl
     def after_pipeline_run(

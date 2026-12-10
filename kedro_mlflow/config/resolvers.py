@@ -2,13 +2,14 @@ import re
 from typing import Any, Callable
 
 import omegaconf
-from mlflow.utils.name_utils import _generate_random_name
 from omegaconf import OmegaConf
+
+from kedro_mlflow._compat import generate_random_name
 
 
 def resolve_random_name():
     # a resolver must have an argument, see: https://github.com/omry/omegaconf/issues/1060
-    return _generate_random_name()
+    return generate_random_name()
 
 
 def _register_resolver(name: str, resolver: Callable[..., Any], **kwargs: Any) -> None:

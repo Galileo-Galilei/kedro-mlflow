@@ -6,7 +6,6 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from kedro.framework.hooks import _create_hook_manager
 from kedro.io import DataCatalog, MemoryDataset
 from kedro.io.core import parse_dataset_definition
 from kedro.pipeline import Pipeline
@@ -14,6 +13,7 @@ from kedro.runner import AbstractRunner, SequentialRunner
 from kedro.utils import load_obj
 from mlflow.pyfunc import PythonModel
 
+from kedro_mlflow._compat import create_hook_manager
 from kedro_mlflow.pipeline.pipeline_ml import PipelineML
 
 
@@ -353,7 +353,7 @@ class KedroPipelineModel(PythonModel):
             )()  # do not forget to instantiate the class with ending ()
         )
 
-        hook_manager = _create_hook_manager()
+        hook_manager = create_hook_manager()
         # _register_hooks(hook_manager, predict_params.hooks)
 
         for name, value in params.items():

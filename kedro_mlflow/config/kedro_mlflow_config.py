@@ -16,7 +16,7 @@ from mlflow.tracking.request_header.abstract_request_header_provider import (
 )
 from pydantic import BaseModel, ConfigDict, PrivateAttr, StrictBool
 
-from kedro_mlflow._compat import register_request_header_provider
+from kedro_mlflow._compat import _register_request_header_provider_in_mlflow
 
 LOGGER = getLogger(__name__)
 
@@ -221,7 +221,7 @@ class KedroMlflowConfig(BaseModel):
             )
 
             # the "register" method because expects a callable class with no arguments so we tricked it with a lambda
-            register_request_header_provider(
+            _register_request_header_provider_in_mlflow(
                 lambda: request_header_provider_class(**init_kwargs)
             )
 

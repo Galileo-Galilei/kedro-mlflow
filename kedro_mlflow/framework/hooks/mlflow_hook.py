@@ -16,7 +16,7 @@ from mlflow.tracking import MlflowClient
 from mlflow.utils.validation import MAX_PARAM_VAL_LENGTH
 from omegaconf import OmegaConf
 
-from kedro_mlflow._compat import get_package_name, get_project_metadata
+from kedro_mlflow._compat import _get_package_name, _get_project_metadata
 from kedro_mlflow.config.kedro_mlflow_config import KedroMlflowConfig
 from kedro_mlflow.config.resolvers import _register_resolver, resolve_random_name
 from kedro_mlflow.framework.hooks.utils import (
@@ -114,10 +114,10 @@ class MlflowHook:
             ):
                 # the only default which is changed
                 # is to use the package_name as the experiment name
-                experiment_name = get_package_name(context)
+                experiment_name = _get_package_name(context)
                 if experiment_name is None:
                     # context._package_name may be None if the session is created interactively
-                    metadata = get_project_metadata(context.project_path)
+                    metadata = _get_project_metadata(context.project_path)
                     experiment_name = metadata.package_name
                 mlflow_config.tracking.experiment.name = experiment_name
 

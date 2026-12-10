@@ -335,7 +335,8 @@ class KedroPipelineModel(PythonModel):
         # TODO hooks
         # TODO runner
 
-        params = params or {}
+        # copy the params to avoid mutating the dict of the caller
+        params = dict(params or {})
 
         runner_class = params.pop("runner", "SequentialRunner")
 
@@ -353,15 +354,19 @@ class KedroPipelineModel(PythonModel):
         hook_manager = _create_hook_manager()
         # _register_hooks(hook_manager, predict_params.hooks)
 
+        # the catalog will be modified inplace at runtime, e.g. if the outputs "predictions" is not in the catalog it will be added inplace
+        # to avoid duplications, we deepcopy at runtime
+        runtime_catalog = deepcopy(self.loaded_catalog)
+
+        # runtime params are saved in the catalog of this call only: saving them in
+        # the shared ``loaded_catalog`` would leak them to concurrent calls (e.g. in a
+        # multi-threaded web server) and to the next calls without params
         for name, value in params.items():
             # no need to check if params are in the catalog, because mlflow already checks that the params matching the signature
             param = f"params:{name}"
             self._logger.info(f"Using {param}={value} for the prediction")
-            self.loaded_catalog[param].save(value)
+            runtime_catalog[param].save(value)
 
-        # the catalog will be modified inplace at runtime, e.g. if the outputs "predictions" is not in the catalog it will be added inplace
-        # to avoid duplications, we deepcopy at runtime
-        runtime_catalog = deepcopy(self.loaded_catalog)
         runtime_catalog[self.input_name].save(model_input)
 
         run_output = runner.run(

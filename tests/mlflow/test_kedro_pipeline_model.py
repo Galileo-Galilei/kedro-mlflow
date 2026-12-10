@@ -1206,3 +1206,95 @@ def test_config_matches_dataset_unknown_type():
     assert not _config_matches_dataset(
         {"type": "not_a_module.NotADataset"}, MemoryDataset()
     )
+
+
+@pytest.fixture
+def model_with_runtime_param(tmp_path):
+    def apply_threshold(data, threshold):
+        return data.assign(threshold=threshold)
+
+    catalog = DataCatalog(
+        {"data": MemoryDataset(), "params:threshold": MemoryDataset(0.5)}
+    )
+    kedro_pipeline_model = KedroPipelineModel(
+        pipeline=Pipeline(
+            [
+                node(
+                    apply_threshold,
+                    inputs=["data", "params:threshold"],
+                    outputs="predictions",
+                )
+            ]
+        ),
+        catalog=catalog,
+        input_name="data",
+    )
+    mlflow_model_path = (tmp_path / "mlflow_model").as_posix()
+    mlflow.pyfunc.save_model(
+        path=mlflow_model_path,
+        python_model=kedro_pipeline_model,
+        artifacts=kedro_pipeline_model.extract_pipeline_artifacts(),
+        signature=mlflow.models.infer_signature(
+            pd.DataFrame({"a": [1]}), params={"threshold": 0.5}
+        ),
+    )
+    return mlflow.pyfunc.load_model(mlflow_model_path).unwrap_python_model()
+
+
+def test_kedro_pipeline_model_runtime_params_are_not_persisted(
+    model_with_runtime_param,
+):
+    data = pd.DataFrame({"a": [1]})
+    predictions = model_with_runtime_param.predict(
+        context=None, model_input=data, params={"threshold": 0.9}
+    )
+    assert predictions["threshold"].tolist() == [0.9]
+
+    # the next call without params uses the default value again
+    predictions = model_with_runtime_param.predict(context=None, model_input=data)
+    assert predictions["threshold"].tolist() == [0.5]
+    assert model_with_runtime_param.loaded_catalog.load("params:threshold") == 0.5
+
+
+def test_kedro_pipeline_model_predict_does_not_mutate_params(
+    model_with_runtime_param,
+):
+    params = {"threshold": 0.9, "runner": "SequentialRunner"}
+    model_with_runtime_param.predict(
+        context=None, model_input=pd.DataFrame({"a": [1]}), params=params
+    )
+    assert params == {"threshold": 0.9, "runner": "SequentialRunner"}
+
+
+def test_kedro_pipeline_model_concurrent_calls_use_their_own_params(
+    model_with_runtime_param, mocker
+):
+    # e.g. a FastAPI app which runs sync endpoints in a pool of 40 threads:
+    # the two calls are forced to be in ``predict`` at the same time
+    # (before the copy of the catalog) to make the test deterministic
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from copy import deepcopy
+
+    import kedro_mlflow.mlflow.kedro_pipeline_model as kpm_module
+
+    barrier = threading.Barrier(2, timeout=10)
+
+    def synchronised_deepcopy(obj):
+        barrier.wait()
+        return deepcopy(obj)
+
+    mocker.patch.object(kpm_module, "deepcopy", synchronised_deepcopy)
+
+    def call(threshold):
+        predictions = model_with_runtime_param.predict(
+            context=None,
+            model_input=pd.DataFrame({"a": [1]}),
+            params={"threshold": threshold},
+        )
+        return predictions["threshold"].tolist()
+
+    with ThreadPoolExecutor(2) as executor:
+        results = list(executor.map(call, [0.1, 0.9]))
+
+    assert results == [[0.1], [0.9]]

@@ -213,3 +213,27 @@ def test_metric_dataset_with_metadata(tmp_path, metadata):
 
     # Metadata should not show in _describe
     assert "metadata" not in mlflow_metric_dataset._describe()
+
+
+@pytest.mark.parametrize("mode", ["overwrite", "append"])
+def test_mlflow_metric_dataset_save_fetches_the_history_once(
+    mocker, mlflow_client, mode
+):
+    # the step is computed from the metric history: it must be fetched
+    # with a single request, without checking the existence of the metric before
+    get_run_spy = mocker.spy(MlflowClient, "get_run")
+    get_metric_history_spy = mocker.spy(MlflowClient, "get_metric_history")
+    metric_ds = MlflowMetricDataset(key="my_metric", save_args={"mode": mode})
+    with mlflow.start_run():
+        run_id = mlflow.active_run().info.run_id
+        metric_ds.save(0.1)  # the metric does not exist yet
+        metric_ds.save(0.2)
+
+    assert get_run_spy.call_count == 0
+    assert get_metric_history_spy.call_count == 2
+
+    metric_history = mlflow_client.get_metric_history(run_id, "my_metric")
+    expected_steps = [0, 0] if mode == "overwrite" else [0, 1]
+    assert [(metric.step, metric.value) for metric in metric_history] == list(
+        zip(expected_steps, [0.1, 0.2])
+    )

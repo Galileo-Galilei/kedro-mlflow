@@ -10,7 +10,10 @@ from mlflow.utils.name_utils import (
 )
 from omegaconf import OmegaConf
 
-from kedro_mlflow.config.resolvers import resolve_random_name
+from kedro_mlflow.config.resolvers import (
+    _make_session_random_name_resolver,
+    resolve_random_name,
+)
 
 
 def _write_yaml(filepath, config):
@@ -80,7 +83,6 @@ def test_resolve_random_name_is_called_in_project(kedro_project_with_random_name
         assert _is_mlflow_name(context.mlflow.tracking.run.name)
 
 
-@pytest.mark.skip(reason="kedro 0.19.2 does not take use_cache into account")
 def test_resolve_random_name_is_idempotent(kedro_project_with_random_name):
     bootstrap_project(kedro_project_with_random_name)
     with KedroSession.create(project_path=kedro_project_with_random_name) as session:
@@ -88,4 +90,38 @@ def test_resolve_random_name_is_idempotent(kedro_project_with_random_name):
         assert (
             context.config_loader["mlflow"]["tracking"]["run"]["name"]
             == context.config_loader["mlflow"]["tracking"]["run"]["name"]
-        )  # when called twice, should be different is no use_cache because the resolver is random
+        )  # the configuration is loaded twice, but the run name must not change
+
+
+def test_resolve_random_name_is_the_mlflow_run_name(kedro_project_with_random_name):
+    bootstrap_project(kedro_project_with_random_name)
+    with KedroSession.create(project_path=kedro_project_with_random_name) as session:
+        context = session.load_context()
+        assert (
+            context.mlflow.tracking.run.name
+            == context.config_loader["mlflow"]["tracking"]["run"]["name"]
+        )
+
+
+def test_resolve_random_name_changes_between_sessions(kedro_project_with_random_name):
+    bootstrap_project(kedro_project_with_random_name)
+    run_names = []
+    for _ in range(2):
+        with KedroSession.create(
+            project_path=kedro_project_with_random_name
+        ) as session:
+            context = session.load_context()
+            run_names.append(context.mlflow.tracking.run.name)
+
+    assert _is_mlflow_name(run_names[0])
+    assert _is_mlflow_name(run_names[1])
+    assert run_names[0] != run_names[1]
+
+
+def test_make_session_random_name_resolver_returns_the_same_name():
+    resolver = _make_session_random_name_resolver()
+    other_resolver = _make_session_random_name_resolver()
+
+    assert _is_mlflow_name(resolver())
+    assert resolver() == resolver()
+    assert other_resolver() != resolver()

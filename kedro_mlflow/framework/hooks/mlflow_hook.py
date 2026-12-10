@@ -19,7 +19,7 @@ from omegaconf import OmegaConf
 from pydantic import __version__ as pydantic_version
 
 from kedro_mlflow.config.kedro_mlflow_config import KedroMlflowConfig
-from kedro_mlflow.config.resolvers import resolve_random_name
+from kedro_mlflow.config.resolvers import _make_session_random_name_resolver
 from kedro_mlflow.framework.hooks.utils import (
     _assert_mlflow_enabled,
     _flatten_dict,
@@ -61,10 +61,12 @@ class MlflowHook:
         """
 
         self._logger.info(r"Registering new custom resolver: 'km.random_name'")
-        if not OmegaConf.has_resolver("km.random_name"):
-            OmegaConf.register_new_resolver(
-                "km.random_name", resolve_random_name, use_cache=True
-            )
+        # the resolver is replaced at each session: the random name is the same
+        # inside a session, whatever the number of times the configuration is loaded,
+        # but each session gets a new one
+        OmegaConf.register_new_resolver(
+            "km.random_name", _make_session_random_name_resolver(), replace=True
+        )
 
         try:
             if "mlflow" not in context.config_loader.config_patterns.keys():

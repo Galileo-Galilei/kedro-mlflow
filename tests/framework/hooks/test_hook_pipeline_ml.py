@@ -16,6 +16,7 @@ from mlflow.tracking import MlflowClient
 from pytest_lazy_fixtures import lf
 
 from kedro_mlflow.framework.hooks.mlflow_hook import MlflowHook
+from kedro_mlflow.mlflow.kedro_pipeline_model import KedroPipelineModelError
 from kedro_mlflow.pipeline import pipeline_ml_factory
 from kedro_mlflow.pipeline.pipeline_ml import PipelineML
 
@@ -856,3 +857,98 @@ def test_mlflow_hook_save_and_load_pipeline_ml_specify_runner(
             trained_model.predict(inference_data, params={"runner": "ThreadRunner"})
             == pd.DataFrame([0, 1, 1]).values  # no param = 0.5, the default
         )
+
+
+@pytest.fixture
+def catalog_with_unpersisted_model():
+    return DataCatalog(
+        {
+            "raw_data": MemoryDataset(pd.DataFrame(data=[1], columns=["a"])),
+            "params:unused_param": MemoryDataset("blah"),
+            "data": MemoryDataset(),
+            # "model" is not declared, so it will be a MemoryDataset during the run
+        }
+    )
+
+
+def test_mlflow_hook_pipeline_ml_unpersisted_input_fails_before_run(
+    kedro_project_with_mlflow_conf,
+    dummy_pipeline_ml,
+    catalog_with_unpersisted_model,
+    dummy_run_params,
+):
+    bootstrap_project(kedro_project_with_mlflow_conf)
+    with KedroSession.create(project_path=kedro_project_with_mlflow_conf) as session:
+        context = session.load_context()
+        mlflow_hook = MlflowHook()
+        mlflow_hook.after_context_created(context)
+        with pytest.raises(
+            KedroPipelineModelError, match="Dataset 'model' is not persisted currently"
+        ):
+            mlflow_hook.before_pipeline_run(
+                run_params=dummy_run_params,
+                pipeline=dummy_pipeline_ml,
+                catalog=catalog_with_unpersisted_model,
+            )
+        # the check runs before the mlflow run starts, so no run is left open
+        assert mlflow.active_run() is None
+
+
+@pytest.mark.parametrize(
+    "pipeline_to_run,disable_tracking",
+    [
+        (lf("dummy_pipeline"), False),
+        (lf("dummy_pipeline_ml"), True),
+    ],
+)
+def test_mlflow_hook_pipeline_ml_not_checked_without_model_logging(
+    kedro_project_with_mlflow_conf,
+    pipeline_to_run,
+    disable_tracking,
+    catalog_with_unpersisted_model,
+    dummy_run_params,
+):
+    # no model is logged for a regular pipeline or when kedro-mlflow is disabled
+    bootstrap_project(kedro_project_with_mlflow_conf)
+    with KedroSession.create(project_path=kedro_project_with_mlflow_conf) as session:
+        context = session.load_context()
+        mlflow_hook = MlflowHook()
+        mlflow_hook.after_context_created(context)
+        if disable_tracking:
+            mlflow_hook.mlflow_config.tracking.disable_tracking.pipelines = [
+                dummy_run_params["pipeline_name"]
+            ]
+        mlflow_hook.before_pipeline_run(
+            run_params=dummy_run_params,
+            pipeline=pipeline_to_run,
+            catalog=catalog_with_unpersisted_model,
+        )
+
+
+def test_mlflow_hook_pipeline_ml_warns_before_run(
+    kedro_project_with_mlflow_conf,
+    dummy_pipeline_ml,
+    dummy_run_params,
+    tmp_path,
+    caplog,
+):
+    catalog = DataCatalog.from_config(
+        {
+            "model": {
+                "type": "pickle.PickleDataset",
+                "filepath": (tmp_path / "model.pkl").as_posix(),
+                "credentials": "my_creds",
+            }
+        },
+        credentials={"my_creds": {"anon": True}},
+    )
+    catalog["raw_data"] = MemoryDataset(pd.DataFrame(data=[1], columns=["a"]))
+    bootstrap_project(kedro_project_with_mlflow_conf)
+    with KedroSession.create(project_path=kedro_project_with_mlflow_conf) as session:
+        context = session.load_context()
+        mlflow_hook = MlflowHook()
+        mlflow_hook.after_context_created(context)
+        mlflow_hook.before_pipeline_run(
+            run_params=dummy_run_params, pipeline=dummy_pipeline_ml, catalog=catalog
+        )
+    assert "The credentials of the dataset 'model' are not stored" in caplog.text

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Optional, Union
 
 from kedro.io import DataCatalog, MemoryDataset
-from kedro.io.core import parse_dataset_definition
+from kedro.io.core import DatasetNotFoundError, parse_dataset_definition
 from kedro.pipeline import Pipeline
 from kedro.runner import AbstractRunner, SequentialRunner
 from kedro.utils import load_obj
@@ -226,14 +226,7 @@ class KedroPipelineModel(PythonModel):
                     if isinstance(
                         dataset, MemoryDataset
                     ) and not dataset_name.startswith("params:"):
-                        raise KedroPipelineModelError(
-                            f"""
-                                The datasets of the training pipeline must be persisted locally
-                                to be used by the inference pipeline. You must enforce them as
-                                non 'MemoryDataset' in the 'catalog.yml'.
-                                Dataset '{dataset_name}' is not persisted currently.
-                                """
-                        )
+                        raise _unpersisted_dataset_error(dataset_name)
                     self._logger.info(
                         f"The dataset '{dataset_name}' is added to the Pipeline catalog."
                     )
@@ -504,9 +497,56 @@ def _get_dataset_config(
         logging.getLogger(__name__).warning(
             f"The dataset '{name}' cannot be described with a configuration "
             "made of builtin types only, so it is pickled in the model. The model may "
-            "not be loadable with other versions of kedro or of the dataset library."
+            "not be loadable with other versions of kedro or of the dataset library. "
+            "To avoid it, declare the dataset in the 'catalog.yml' with builtin "
+            "arguments only (str, int, float, bool, None, list, dict)."
         )
     return config
+
+
+def _unpersisted_dataset_error(name: str) -> "KedroPipelineModelError":
+    return KedroPipelineModelError(
+        "The datasets of the training pipeline must be persisted locally to be used "
+        "by the inference pipeline. You must enforce them as non 'MemoryDataset' in "
+        f"the 'catalog.yml'. Dataset '{name}' is not persisted currently."
+    )
+
+
+def _check_inference_datasets(
+    pipeline: Pipeline, catalog: DataCatalog, input_name: str
+) -> None:
+    """Check, before the training pipeline runs, that the inputs of the inference
+    pipeline can be stored in the model which is logged at the end of the run:
+
+    - raise if a dataset is not persisted, since the model could not be logged,
+    - warn if a dataset will be pickled in the model or loses its credentials.
+
+    Apart from the first case, this check never raises: the model is checked
+    again when it is created at the end of the run.
+    """
+    logger = logging.getLogger(__name__)
+    for name in sorted(pipeline.inputs()):
+        if name == input_name or name.startswith("params:"):
+            continue
+        try:
+            dataset = catalog[name]
+        except DatasetNotFoundError:
+            # a dataset which is not declared in the catalog is created
+            # as a MemoryDataset when the pipeline runs
+            dataset = None
+        except Exception as exc:  # noqa: BLE001
+            logger.debug(
+                f"The dataset '{name}' cannot be checked before the run: {exc}"
+            )
+            continue
+        if dataset is None or isinstance(dataset, MemoryDataset):
+            raise _unpersisted_dataset_error(name)
+        try:
+            _get_dataset_config(catalog, name, dataset)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug(
+                f"The dataset '{name}' cannot be checked before the run: {exc}"
+            )
 
 
 def _rebuild_catalog(catalog: DataCatalog) -> DataCatalog:

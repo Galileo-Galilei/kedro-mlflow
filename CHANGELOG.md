@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+-   :sparkles: With ``pipeline_ml_factory``, the inputs of the inference pipeline are checked at the start of ``kedro run``, before the training, instead of when the model is logged at the end of the run: a ``KedroPipelineModelError`` is raised if one of them is not persisted, and a warning is raised if one of them will be pickled in the model or loses its credentials ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
+
 ### Changed
 
 -   :boom: The default tracking store is now a local sqlite database ``sqlite:///<project_path>/mlflow.db`` instead of the ``<project_path>/mlruns`` file store, which is refused by ``mlflow>=3.13``. Artifacts are still stored under ``<project_path>/mlruns``. If a project with the default configuration already contains runs in ``mlruns``, an explicit error explains how to migrate them with ``mlflow migrate-filestore`` or keep the file store ([#696](https://github.com/Galileo-Galilei/kedro-mlflow/issues/696))
@@ -16,6 +20,7 @@
 -   :zap: The experiment of ``mlflow.yml`` is fetched by name once instead of three times when the session starts: it is then set as active with its id, which returns the up-to-date experiment ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 -   :arrow_up: ``kedro-mlflow`` requires ``pydantic>=2.0.0``, which was already required by ``mlflow>=3.0.0``. The configuration no longer uses the deprecated pydantic v1 API, and the ``km.random_name`` resolver is registered with ``OmegaConf.register_resolver`` when available (``omegaconf>=2.4``), which removes deprecation warnings at each session ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 -   :recycle: The private APIs of ``kedro`` and ``mlflow`` used by ``kedro-mlflow`` are gathered in a single ``kedro_mlflow._compat`` module, and the credentials are read with the public ``config_loader`` API ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
+-   :recycle: The activation of the mlflow logging of the ``kedro-mlflow`` datasets is shared in a single mixin instead of being copied in 4 classes, and the datasets whose logging is switched off when the tracking is disabled are detected with ``isinstance`` instead of a class name starting with ``Mlflow`` ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 
 ### Removed
 

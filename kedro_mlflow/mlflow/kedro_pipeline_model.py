@@ -14,6 +14,7 @@ from kedro.utils import load_obj
 from mlflow.pyfunc import PythonModel
 
 from kedro_mlflow._compat import _create_hook_manager
+from kedro_mlflow.io.artifacts import MlflowArtifactDataset
 from kedro_mlflow.pipeline.pipeline_ml import PipelineML
 
 
@@ -437,9 +438,6 @@ def _unwrap_mlflow_artifact_dataset(config: dict) -> dict:
     """``MlflowArtifactDataset`` only adds mlflow logging when the data is saved:
     the model only loads the data, so we store the configuration of the wrapped dataset.
     """
-    # local import to avoid circular imports
-    from kedro_mlflow.io.artifacts import MlflowArtifactDataset
-
     try:
         dataset_class, _ = parse_dataset_definition(deepcopy(config))
     except Exception:  # noqa: BLE001
@@ -454,9 +452,6 @@ def _config_matches_dataset(config: dict, dataset: Any) -> bool:
     """Check that the configuration recreates a dataset of the same class
     (e.g. a dataset may have been overridden by a hook after the catalog creation,
     or the class may not be importable)."""
-    # local import to avoid circular imports
-    from kedro_mlflow.io.artifacts import MlflowArtifactDataset
-
     expected_class = type(dataset)
     if (
         expected_class.__module__ == MlflowArtifactDataset.__module__

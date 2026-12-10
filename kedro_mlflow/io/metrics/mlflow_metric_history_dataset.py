@@ -1,7 +1,9 @@
 from typing import Any, Optional, Union
 
+from mlflow.entities import Metric
 from kedro.io import DatasetError
 from mlflow.tracking import MlflowClient
+from mlflow.utils.time import get_current_time_millis
 
 from kedro_mlflow.io.metrics.mlflow_abstract_metric_dataset import (
     MlflowAbstractMetricDataset,
@@ -71,23 +73,33 @@ class MlflowMetricHistoryDataset(MlflowAbstractMetricDataset):
             run_id = self.run_id
 
             mode = self._save_args.get("mode", "list")
-            mlflow_client = MlflowClient()
+            # all the points are logged with a single request instead of one per point
+            timestamp = get_current_time_millis()
+            metrics = []
             if mode == "list":
                 # list is a list of value in sequential order:
                 # [0.1,0.2,0.3]
-                for i, value in enumerate(data):
-                    mlflow_client.log_metric(
-                        run_id=run_id, key=self.key, step=i, value=value
-                    )
+                metrics = [
+                    Metric(self.key, value, timestamp, step)
+                    for step, value in enumerate(data)
+                ]
             elif mode == "dict":
                 # dict is a {step: value} mapping:
                 # [{0: 0.1}, {1: 0.2}, {2: 0.3}]
-                for step, value in data.items():
-                    mlflow_client.log_metric(
-                        run_id=run_id, key=self.key, step=step, value=value
-                    )
+                metrics = [
+                    Metric(self.key, value, timestamp, step)
+                    for step, value in data.items()
+                ]
             elif mode == "history":
                 # history is a list of dict whom keys are "log_metric" arguments. The following is equivalent to dict mode:
                 # [{"step": 0, "value": 0.1}, {"step": 1, "value": 0.2}, {"step": 2, "value": 0.3}]
-                for log_kwargs in data:
-                    mlflow_client.log_metric(run_id=run_id, key=self.key, **log_kwargs)
+                metrics = [
+                    Metric(
+                        self.key,
+                        log_kwargs["value"],
+                        log_kwargs.get("timestamp", timestamp),
+                        log_kwargs.get("step", 0),
+                    )
+                    for log_kwargs in data
+                ]
+            MlflowClient().log_batch(run_id=run_id, metrics=metrics)

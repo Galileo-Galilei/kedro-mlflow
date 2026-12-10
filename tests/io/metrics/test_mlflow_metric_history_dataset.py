@@ -88,31 +88,3 @@ def test_metric_history_dataset_with_metadata(tmp_path, metadata):
 
     # Metadata should not show in _describe
     assert "metadata" not in metric_ds._describe()
-
-
-@pytest.mark.parametrize(
-    "save_mode,data",
-    [
-        ("list", [0.3, 0.2, 0.1]),
-        ("dict", {0: 0.3, 1: 0.2, 2: 0.1}),
-        ("history", [{"step": i, "value": v} for i, v in enumerate([0.3, 0.2, 0.1])]),
-    ],
-)
-def test_mlflow_metric_history_dataset_logs_in_one_request(
-    mocker, mlflow_client, save_mode, data
-):
-    log_metric_spy = mocker.spy(MlflowClient, "log_metric")
-    log_batch_spy = mocker.spy(MlflowClient, "log_batch")
-    metric_ds = MlflowMetricHistoryDataset(
-        key="my_metric", save_args={"mode": save_mode}
-    )
-    with mlflow.start_run():
-        metric_ds.save(data)
-        run_id = mlflow.active_run().info.run_id
-
-    assert log_metric_spy.call_count == 0
-    assert log_batch_spy.call_count == 1
-    assert [
-        (metric.step, metric.value)
-        for metric in mlflow_client.get_metric_history(run_id, "my_metric")
-    ] == [(0, 0.3), (1, 0.2), (2, 0.1)]

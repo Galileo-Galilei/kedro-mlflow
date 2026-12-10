@@ -412,7 +412,7 @@ def test_node_hook_logging_above_limit_fail_strategy(
     mlflow_node_hook = MlflowHook()
 
     param_value = param_length * "a"
-    node_inputs = {"params:my_param": param_value}
+    node_inputs = {"params:short_param": "b", "params:my_param": param_value}
 
     bootstrap_project(kedro_project)
     with KedroSession.create(
@@ -444,6 +444,10 @@ def test_node_hook_logging_above_limit_fail_strategy(
                     inputs=node_inputs,
                     is_async=False,
                 )
+            run_id = mlflow.active_run().info.run_id
+
+    # no parameter of the node is logged, even the short ones
+    assert MlflowClient(mlflow_tracking_uri).get_run(run_id).data.params == {}
 
 
 @pytest.mark.parametrize(

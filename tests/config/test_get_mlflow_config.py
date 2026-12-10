@@ -65,7 +65,7 @@ def test_mlflow_config_default(kedro_project):
     bootstrap_project(kedro_project)
     with KedroSession.create(project_path=kedro_project) as session:
         context = session.load_context()
-        assert context.mlflow.dict(exclude={"project_path"}) == expected
+        assert context.mlflow.model_dump() == expected
 
 
 @pytest.mark.parametrize("package_name", [None, "fake_project"])
@@ -74,7 +74,7 @@ def test_mlflow_config_in_uninitialized_project(kedro_project, package_name):
     bootstrap_project(kedro_project)
     session = KedroSession.create(project_path=kedro_project)
     context = session.load_context()
-    assert context.mlflow.dict() == dict(
+    assert context.mlflow.model_dump() == dict(
         server=dict(
             mlflow_tracking_uri="sqlite:///" + (kedro_project / "mlflow.db").as_posix(),
             mlflow_registry_uri=None,
@@ -108,7 +108,7 @@ def test_mlflow_config_with_no_experiment_name(kedro_project):
     bootstrap_project(kedro_project)
     session = KedroSession.create(project_path=kedro_project)
     context = session.load_context()
-    assert context.mlflow.dict() == dict(
+    assert context.mlflow.model_dump() == dict(
         server=dict(
             mlflow_tracking_uri="sqlite:///" + (kedro_project / "mlflow.db").as_posix(),
             mlflow_registry_uri=None,
@@ -226,7 +226,7 @@ def test_mlflow_config_correctly_set(kedro_project, project_settings):
     bootstrap_project(kedro_project)
     session = KedroSession.create(project_path=kedro_project)
     context = session.load_context()
-    assert context.mlflow.dict(exclude={"project_path"}) == dict(
+    assert context.mlflow.model_dump() == dict(
         server=dict(
             mlflow_tracking_uri="sqlite:///" + (kedro_project / "mlflow.db").as_posix(),
             mlflow_registry_uri=None,
@@ -298,7 +298,7 @@ def test_mlflow_config_interpolated_with_globals_resolver(monkeypatch, fake_proj
     bootstrap_project(fake_project)
     with KedroSession.create(fake_project) as session:
         context = session.load_context()
-        assert context.mlflow.dict(exclude={"project_path"}) == expected
+        assert context.mlflow.model_dump() == expected
 
 
 @pytest.fixture

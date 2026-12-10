@@ -16,7 +16,7 @@ from kedro_mlflow.config.kedro_mlflow_config import (
 
 def test_kedro_mlflow_config_init():
     config = KedroMlflowConfig()
-    assert config.dict() == dict(
+    assert config.model_dump() == dict(
         server=dict(
             mlflow_tracking_uri=None,  # not setup, not modified yet
             mlflow_registry_uri=None,
@@ -255,6 +255,37 @@ def test_kedro_mlflow_config_setup_export_credentials(kedro_project_with_mlflow_
     assert os.environ["fake_mlflow_cred"] == "my_fake_cred"
 
 
+def test_kedro_mlflow_config_setup_credentials_do_not_leak_to_next_session(
+    kedro_project_with_mlflow_conf, monkeypatch
+):
+    monkeypatch.setenv("overwritten_cred", "initial_value")
+    (kedro_project_with_mlflow_conf / "conf/base/credentials.yml").write_text(
+        yaml.dump(
+            dict(
+                my_mlflow_creds=dict(
+                    fake_mlflow_cred="my_fake_cred", overwritten_cred="new_value"
+                )
+            )
+        )
+    )
+
+    bootstrap_project(kedro_project_with_mlflow_conf)
+    with KedroSession.create(project_path=kedro_project_with_mlflow_conf) as session:
+        context = session.load_context()
+        KedroMlflowConfig(server=dict(credentials="my_mlflow_creds")).setup(context)
+
+    assert os.environ["fake_mlflow_cred"] == "my_fake_cred"
+    assert os.environ["overwritten_cred"] == "new_value"
+
+    # a new session without credentials does not use the ones of the previous session
+    with KedroSession.create(project_path=kedro_project_with_mlflow_conf) as session:
+        context = session.load_context()
+        KedroMlflowConfig().setup(context)
+
+    assert "fake_mlflow_cred" not in os.environ
+    assert os.environ["overwritten_cred"] == "initial_value"
+
+
 def test_kedro_mlflow_config_setup_tracking_priority(kedro_project_with_mlflow_conf):
     """Test if the mlflow_tracking uri set is the one of mlflow.yml
     if it also exist in credentials.
@@ -320,9 +351,9 @@ def test_kedro_mlflow_config_validate_uri_databricks(kedro_project_with_mlflow_c
 
 def test_from_dict_to_dict_idempotent(kedro_project_with_mlflow_conf):
     config = KedroMlflowConfig()
-    original_config_dict = config.dict()
+    original_config_dict = config.model_dump()
     # modify config
-    reloaded_config = KedroMlflowConfig.parse_obj(original_config_dict)
+    reloaded_config = KedroMlflowConfig.model_validate(original_config_dict)
     assert config == reloaded_config
 
 

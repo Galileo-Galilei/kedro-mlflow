@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+-   :sparkles: With ``pipeline_ml_factory``, the inputs of the inference pipeline are checked at the start of ``kedro run``, before the training, instead of when the model is logged at the end of the run: a ``KedroPipelineModelError`` is raised if one of them is not persisted, and a warning is raised if one of them will be pickled in the model or loses its credentials ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
+
 ### Changed
 
 -   :boom: The default tracking store is now a local sqlite database ``sqlite:///<project_path>/mlflow.db`` instead of the ``<project_path>/mlruns`` file store, which is refused by ``mlflow>=3.13``. Artifacts are still stored under ``<project_path>/mlruns``. If a project with the default configuration already contains runs in ``mlruns``, an explicit error explains how to migrate them with ``mlflow migrate-filestore`` or keep the file store ([#696](https://github.com/Galileo-Galilei/kedro-mlflow/issues/696))

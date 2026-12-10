@@ -38,11 +38,11 @@ jobs:
         uv venv
         uv pip install .[test]
     - name: Check code formatting with ruff
-      if: ${{ inputs.os }} == 'ubuntu-latest' && ${{ inputs.python-version }} == '3.11' # linting should occur only once in the loop
+      if: inputs.os == 'ubuntu-latest' && inputs.python-version == '3.11' # linting should occur only once in the loop
       run: |
         uv run ruff format . --check
     - name: Check import order and syntax with ruff
-      if: ${{ inputs.os }} == 'ubuntu-latest' && ${{ inputs.python-version }} == '3.11' # linting should occur only once in the loop
+      if: inputs.os == 'ubuntu-latest' && inputs.python-version == '3.11' # linting should occur only once in the loop
       run: |
         uv run ruff check .
     - name: Test with pytest and generate coverage report
@@ -50,7 +50,7 @@ jobs:
         uv run pytest -x --cov=./ --cov-report=xml -n auto
     - name: Upload coverage report to Codecov
       uses: codecov/codecov-action@v4
-      if: ${{ inputs.os }} == 'ubuntu-latest' && ${{ inputs.python-version }} == '3.11' # upload should occur only once in the loop
+      if: inputs.os == 'ubuntu-latest' && inputs.python-version == '3.11' # upload should occur only once in the loop
       with:
         token: ${{ secrets.CODECOV_TOKEN }}  # token is not mandatory but make access more stable
         file: ./coverage.xml

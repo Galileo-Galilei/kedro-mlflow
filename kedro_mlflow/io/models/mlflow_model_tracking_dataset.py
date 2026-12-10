@@ -103,11 +103,12 @@ class MlflowModelTrackingDataset(MlflowAbstractModelDataSet):
             if self._flavor == "mlflow.pyfunc":
                 # PyFunc models uses either `python_model` or `loader_module`
                 # workflow. We assign the passed `model` object to one of those keys
-                # depending on the chosen `pyfunc_workflow`.
-                self._save_args[self._pyfunc_workflow] = model
+                # depending on the chosen `pyfunc_workflow`. A new dict is created to avoid
+                # keeping a reference to the model in the dataset.
+                save_args = {**self._save_args, self._pyfunc_workflow: model}
 
                 # we store the Modelinfo object in model_info attribute for later loading
-                self.model_info = self._mlflow_model_module.log_model(**self._save_args)
+                self.model_info = self._mlflow_model_module.log_model(**save_args)
             else:
                 # Otherwise we save using the common workflow where first argument is the
                 # model object and second is the path.
@@ -126,10 +127,9 @@ class MlflowModelTrackingDataset(MlflowAbstractModelDataSet):
             pyfunc_workflow=self._pyfunc_workflow,
             load_args=self._load_args,
             save_args=self._save_args,
-            name=self._save_args.get("name") or self.model_info.name
-            if self.model_info
-            else None,
+            name=self._save_args.get("name")
+            or (self.model_info.name if self.model_info else None),
             model_uri=self._user_defined_model_uri or self._last_saved_model_uri,
-            model_id=self.model_info._model_uuid if self.model_info else None,
-            run_id=self.model_info._run_id if self.model_info else None,
+            model_id=self.model_info.model_id if self.model_info else None,
+            run_id=self.model_info.run_id if self.model_info else None,
         )

@@ -209,3 +209,19 @@ def test_metrics_history_dataset_with_metadata(tmp_path, metadata):
 
     # Metadata should not show in _describe
     assert "metadata" not in mlflow_metrics_dataset._describe()
+
+
+def test_mlflow_metrics_dataset_does_not_load_metrics_of_a_dataset_with_a_longer_prefix(
+    mlflow_client,
+):
+    with mlflow.start_run():
+        run_id = mlflow.active_run().info.run_id
+        MlflowMetricsHistoryDataset(prefix="loss").save(
+            {"train": {"step": 0, "value": 1.0}}
+        )
+        MlflowMetricsHistoryDataset(prefix="lossy").save(
+            {"train": {"step": 0, "value": 2.0}}
+        )
+
+    loaded_metrics = MlflowMetricsHistoryDataset(prefix="loss", run_id=run_id).load()
+    assert loaded_metrics == {"loss.train": {"step": 0, "value": 1.0}}

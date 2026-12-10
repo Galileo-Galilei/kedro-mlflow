@@ -577,9 +577,57 @@ def test_pipeline_ml_too_many_free_inputs():
         )
 
 
-def test_pipeline_ml_tagging(pipeline_ml_with_tag):
-    new_pl = pipeline_ml_with_tag.tag(["hello"])
-    assert all(["hello" in node.tags for node in new_pl.nodes])
+@pytest.mark.parametrize(
+    "tags,expected_tags",
+    [
+        (["hello"], {"hello"}),
+        ("hello", {"hello"}),  # a string is a single tag, not a list of characters
+        (["hello", "world"], {"hello", "world"}),
+    ],
+)
+def test_pipeline_ml_tagging(pipeline_ml_with_tag, tags, expected_tags):
+    new_pl = pipeline_ml_with_tag.tag(tags)
+    assert isinstance(new_pl, PipelineML)
+    assert all(expected_tags <= node.tags for node in new_pl.nodes)
+    assert new_pl.inference == pipeline_ml_with_tag.inference
+
+
+def test_pipeline_ml_to_outputs(pipeline_with_tag, pipeline_ml_with_tag):
+    filtered_pipeline_ml = pipeline_ml_with_tag.to_outputs("model")
+
+    assert isinstance(filtered_pipeline_ml, PipelineML)
+    assert filtered_pipeline_ml.nodes == pipeline_with_tag.to_outputs("model").nodes
+    assert filtered_pipeline_ml.inference == pipeline_ml_with_tag.inference
+
+
+def test_pipeline_ml_to_outputs_generate_invalid_pipeline_ml(pipeline_ml_with_tag):
+    # "model" is no longer an output of the training: it is a free input of inference
+    with pytest.raises(KedroMlflowPipelineMLError, match="No free input is allowed"):
+        pipeline_ml_with_tag.to_outputs("data")
+
+
+def test_pipeline_ml_equality_and_hash(pipeline_with_tag, pipeline_ml_with_tag):
+    same_pipeline_ml = pipeline_ml_factory(
+        training=pipeline_with_tag,
+        inference=pipeline_ml_with_tag.inference,
+        input_name="data",
+    )
+    other_pipeline_ml = pipeline_ml_factory(
+        training=pipeline_with_tag,
+        inference=pipeline_ml_with_tag.inference,
+        input_name="data",
+        kpm_kwargs={"copy_mode": "deepcopy"},
+    )
+
+    assert same_pipeline_ml == pipeline_ml_with_tag
+    assert hash(same_pipeline_ml) == hash(pipeline_ml_with_tag)
+    assert other_pipeline_ml != pipeline_ml_with_tag
+    assert pipeline_ml_with_tag != pipeline_with_tag  # not a PipelineML
+    # PipelineML can be used in sets and as dict keys, like kedro Pipeline
+    assert {pipeline_ml_with_tag, same_pipeline_ml, other_pipeline_ml} == {
+        pipeline_ml_with_tag,
+        other_pipeline_ml,
+    }
 
 
 def test_invalid_input_name(pipeline_ml_with_tag):

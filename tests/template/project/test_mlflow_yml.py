@@ -28,23 +28,22 @@ def test_mlflow_yml_rendering(template_mlflowyml):
     with open(template_mlflowyml) as file_handler:
         mlflow_config = yaml.safe_load(file_handler)
 
-    # note: Using Pydantic model Construct method skip all validations
-    # and here we do not want to check the path
-    expected_config = KedroMlflowConfig.construct(
-        project_path="fake/path",
-        tracking=dict(
-            disable_tracking=dict(pipelines=[], disable_autologging=True),
-            experiment=dict(
-                name="fake_project",
-                create_experiment_kwargs=dict(artifact_location=None, tags=None),
-                restore_if_deleted=True,
-            ),
-            params=dict(
-                dict_params=dict(flatten=False, recursive=True, sep="."),
-                long_params_strategy="fail",
-            ),
-            run=dict(id=None, name=None, nested=True),
-        ),  # check for proper rendering
+    expected_config = KedroMlflowConfig.model_validate(
+        dict(
+            tracking=dict(
+                disable_tracking=dict(pipelines=[], disable_autologging=True),
+                experiment=dict(
+                    name="fake_project",
+                    create_experiment_kwargs=dict(artifact_location=None, tags=None),
+                    restore_if_deleted=True,
+                ),
+                params=dict(
+                    dict_params=dict(flatten=False, recursive=True, sep="."),
+                    long_params_strategy="fail",
+                ),
+                run=dict(id=None, name=None, nested=True),
+            ),  # check for proper rendering
+        )
     )
 
-    assert mlflow_config == expected_config.dict(exclude={"project_path"})
+    assert mlflow_config == expected_config.model_dump()

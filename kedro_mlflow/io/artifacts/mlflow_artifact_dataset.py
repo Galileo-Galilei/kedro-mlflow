@@ -1,4 +1,5 @@
 import shutil
+from functools import cache
 from pathlib import Path
 from typing import Any, Optional, Union
 
@@ -22,13 +23,28 @@ class MlflowArtifactDataset(AbstractVersionedDataset):
         metadata: Optional[dict[str, Any]] = None,
     ):
         dataset_obj, dataset_args = parse_dataset_definition(config=dataset)
+        mlflow_dataset_class = cls._get_mlflow_dataset_class(dataset_obj)
+        mlflow_dataset_instance = mlflow_dataset_class(
+            run_id=run_id,
+            artifact_path=artifact_path,
+            metadata=metadata,
+            dataset_args=dataset_args,
+        )
+        return mlflow_dataset_instance
+
+    @staticmethod
+    @cache
+    def _get_mlflow_dataset_class(dataset_obj: type) -> type:
+        # The class is created once per wrapped dataset class and reused for all
+        # the datasets of this type: creating a class is costly, and all the
+        # instances of a given type then share the same class (e.g. for isinstance)
 
         # fake inheritance : this mlflow class should be a mother class which wraps
         # all dataset (i.e. it should replace AbstractVersionedDataset)
         # instead and since we can't modify the core package,
         # we create a subclass which inherits dynamically from the dataset class
         class MlflowArtifactDatasetChildren(dataset_obj):
-            def __init__(self, run_id, artifact_path, metadata):
+            def __init__(self, run_id, artifact_path, metadata, dataset_args):
                 super().__init__(**dataset_args)
                 self.run_id = run_id
                 self.artifact_path = artifact_path
@@ -147,13 +163,7 @@ class MlflowArtifactDataset(AbstractVersionedDataset):
         MlflowArtifactDatasetChildren.__qualname__ = (
             f"{parent_name}.Mlflow{parent_name}"
         )
-
-        mlflow_dataset_instance = MlflowArtifactDatasetChildren(
-            run_id=run_id,
-            artifact_path=artifact_path,
-            metadata=metadata,
-        )
-        return mlflow_dataset_instance
+        return MlflowArtifactDatasetChildren
 
     def _load(self) -> Any:  # pragma: no cover
         """

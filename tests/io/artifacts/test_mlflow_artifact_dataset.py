@@ -390,3 +390,30 @@ def test_artifact_dataset_with_metadata(metadata):
 
     # Metadata should not show in _describe
     assert "metadata" not in mlflow_csv_dataset._describe()
+
+
+def test_mlflow_artifact_dataset_class_is_shared_by_datasets_of_the_same_type(
+    tmp_path,
+):
+    first_ds = MlflowArtifactDataset(
+        dataset=dict(type=PickleDataset, filepath=(tmp_path / "a.pkl").as_posix()),
+        artifact_path="first",
+    )
+    second_ds = MlflowArtifactDataset(
+        dataset=dict(type=PickleDataset, filepath=(tmp_path / "b.pkl").as_posix()),
+        run_id="123",
+    )
+    csv_ds = MlflowArtifactDataset(
+        dataset=dict(type=CSVDataset, filepath=(tmp_path / "c.csv").as_posix())
+    )
+
+    # the generated class is created once per wrapped dataset class
+    assert type(first_ds) is type(second_ds)
+    assert type(first_ds).__name__ == "MlflowPickleDataset"
+    assert type(csv_ds) is not type(first_ds)
+    assert isinstance(first_ds, PickleDataset)
+    # but the attributes of each dataset are kept separate
+    assert first_ds._filepath.name == "a.pkl"
+    assert second_ds._filepath.name == "b.pkl"
+    assert (first_ds.artifact_path, first_ds.run_id) == ("first", None)
+    assert (second_ds.artifact_path, second_ds.run_id) == (None, "123")

@@ -1,10 +1,11 @@
-from functools import partial
 from itertools import chain
 from typing import Any, Generator, Optional, Tuple, Union
 
 import mlflow
 from kedro.io import AbstractDataset, DatasetError
+from mlflow.entities import Metric
 from mlflow.tracking import MlflowClient
+from mlflow.utils.time import get_current_time_millis
 
 MetricItem = Union[dict[str, float], list[dict[str, float]]]
 MetricTuple = Tuple[str, float, int]
@@ -102,18 +103,21 @@ class MlflowMetricsHistoryDataset(AbstractDataset):
             # If run_id can't be found log_metric would create new run.
             run_id = None
 
-        log_metric = (
-            partial(client.log_metric, run_id)
-            if run_id is not None
-            else mlflow.log_metric
-        )
         metrics = (
             self._build_args_list_from_metric_item(k, v) for k, v in data.items()
         )
 
         if self._logging_activated:
-            for k, v, i in chain.from_iterable(metrics):
-                log_metric(k, v, step=i)
+            # all the points are logged with a single request instead of one per point
+            timestamp = get_current_time_millis()
+            metrics = [
+                Metric(k, v, timestamp, i) for k, v, i in chain.from_iterable(metrics)
+            ]
+            if metrics:
+                if run_id is None:
+                    # like mlflow.log_metric, create a new run
+                    run_id = mlflow.start_run().info.run_id
+                client.log_batch(run_id=run_id, metrics=metrics)
 
     def _exists(self) -> bool:
         """Check if MLflow metrics dataset exists.

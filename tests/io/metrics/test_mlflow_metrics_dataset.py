@@ -209,3 +209,35 @@ def test_metrics_history_dataset_with_metadata(tmp_path, metadata):
 
     # Metadata should not show in _describe
     assert "metadata" not in mlflow_metrics_dataset._describe()
+
+
+def test_mlflow_metrics_dataset_logs_in_one_request(mocker, mlflow_client):
+    log_metric_spy = mocker.spy(MlflowClient, "log_metric")
+    log_batch_spy = mocker.spy(MlflowClient, "log_batch")
+    metrics_ds = MlflowMetricsHistoryDataset(prefix="my")
+    data = {
+        "metric1": [{"step": i, "value": i / 10} for i in range(3)],
+        "metric2": {"step": 0, "value": 1.0},
+    }
+    with mlflow.start_run():
+        metrics_ds.save(data)
+        run_id = mlflow.active_run().info.run_id
+        loaded_metrics = metrics_ds.load()
+
+    assert log_metric_spy.call_count == 0
+    assert log_batch_spy.call_count == 1
+    assert loaded_metrics == {
+        "my.metric1": [{"step": i, "value": i / 10} for i in range(3)],
+        "my.metric2": {"step": 0, "value": 1.0},
+    }
+    assert mlflow_client.get_run(run_id).data.metrics.keys() == {
+        "my.metric1",
+        "my.metric2",
+    }
+
+
+def test_mlflow_metrics_dataset_does_not_create_run_without_metrics(mocker):
+    start_run_spy = mocker.spy(mlflow, "start_run")
+    MlflowMetricsHistoryDataset(prefix="my").save({})
+    assert start_run_spy.call_count == 0
+    assert mlflow.active_run() is None

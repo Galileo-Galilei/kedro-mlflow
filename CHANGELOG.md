@@ -19,6 +19,9 @@
 -   :bug: Models logged with `pipeline_ml_factory` or `KedroPipelineModel` can be loaded again after a `kedro` upgrade: the pickled `DataCatalog` is now rebuilt with the installed `kedro` version when the model is loaded, instead of failing with an `AttributeError` (e.g. models logged with `kedro<1.6.0` loaded with `kedro>=1.6.0`, or `kedro<1.8.0` with `kedro>=1.8.0`). This also applies to models logged with previous `kedro-mlflow` versions ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
 -   :bug: When system metrics logging is enabled, the mlflow run restarted before each node no longer starts a new `SystemMetricsMonitor`, which made pipelines slower at each node until they stopped progressing ([#647](https://github.com/Galileo-Galilei/kedro-mlflow/pull/647))
 -   :bug: The ``on_pipeline_error`` hook no longer raises an ``UnboundLocalError`` (or an ``AttributeError`` when the run was opened before ``kedro run``) which hid the original error of the pipeline when no mlflow run was active anymore in the main thread. The pipeline run opened by ``kedro-mlflow`` is now always marked as ``FAILED`` ([#645](https://github.com/Galileo-Galilei/kedro-mlflow/issues/645))
+-   :bug: ``PipelineML.to_outputs`` filters the training pipeline with ``to_outputs`` instead of ``from_nodes``, which raised a ``ValueError`` ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
+-   :bug: ``PipelineML.tag`` accepts a string or a list of several tags, like kedro's ``Pipeline.tag``, instead of raising a ``TypeError`` ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
+-   :bug: ``PipelineML`` is hashable again, like kedro's ``Pipeline`` ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 
 ## [2.0.3] - 2026-05-10
 

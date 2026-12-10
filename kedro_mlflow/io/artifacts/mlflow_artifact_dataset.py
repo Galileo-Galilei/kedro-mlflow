@@ -7,6 +7,8 @@ from kedro.io import AbstractVersionedDataset
 from kedro.io.core import parse_dataset_definition
 from mlflow.tracking import MlflowClient
 
+from kedro_mlflow.io._logging_activation import LoggingActivationMixin
+
 
 class MlflowArtifactDataset(AbstractVersionedDataset):
     """This class is a wrapper for any kedro AbstractDataset.
@@ -27,25 +29,14 @@ class MlflowArtifactDataset(AbstractVersionedDataset):
         # all dataset (i.e. it should replace AbstractVersionedDataset)
         # instead and since we can't modify the core package,
         # we create a subclass which inherits dynamically from the dataset class
-        class MlflowArtifactDatasetChildren(dataset_obj):
+        # the wrapped dataset class must stay the first base: KedroPipelineModel
+        # uses it to store the configuration of the wrapped dataset
+        class MlflowArtifactDatasetChildren(dataset_obj, LoggingActivationMixin):
             def __init__(self, run_id, artifact_path, metadata):
                 super().__init__(**dataset_args)
                 self.run_id = run_id
                 self.artifact_path = artifact_path
-                self._logging_activated = True
                 self.metadata = metadata
-
-            @property
-            def _logging_activated(self):
-                return self.__logging_activated
-
-            @_logging_activated.setter
-            def _logging_activated(self, flag):
-                if not isinstance(flag, bool):
-                    raise ValueError(
-                        f"_logging_activated must be a boolean, got {type(flag)}"
-                    )
-                self.__logging_activated = flag
 
             def _save(self, data: Any):
                 # _get_save_path needs to be called before super, otherwise

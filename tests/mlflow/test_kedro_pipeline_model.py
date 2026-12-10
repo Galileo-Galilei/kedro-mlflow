@@ -1,6 +1,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import logging
 import pickle
 from contextlib import contextmanager
 from pathlib import PurePosixPath
@@ -23,6 +24,7 @@ from kedro_mlflow.mlflow import KedroPipelineModel
 from kedro_mlflow.mlflow.kedro_pipeline_model import (
     KEDRO_MLFLOW_FORMAT_VERSION,
     KedroPipelineModelError,
+    _check_inference_datasets,
     _config_matches_dataset,
     _get_package_version,
     _get_resolved_config,
@@ -1206,3 +1208,126 @@ def test_config_matches_dataset_unknown_type():
     assert not _config_matches_dataset(
         {"type": "not_a_module.NotADataset"}, MemoryDataset()
     )
+
+
+def predict_fun_with_threshold(model, data, threshold):
+    return data * model > threshold
+
+
+@pytest.mark.parametrize("declare_model_as_memory_dataset", [False, True])
+def test_check_inference_datasets_unpersisted_dataset(declare_model_as_memory_dataset):
+    # an undeclared dataset becomes a MemoryDataset when the pipeline runs
+    catalog = DataCatalog({"data": MemoryDataset()})
+    if declare_model_as_memory_dataset:
+        catalog["model"] = MemoryDataset()
+    with pytest.raises(
+        KedroPipelineModelError, match="Dataset 'model' is not persisted currently"
+    ):
+        _check_inference_datasets(
+            pipeline=Pipeline(
+                [node(predict_fun, inputs=["model", "data"], outputs="predictions")]
+            ),
+            catalog=catalog,
+            input_name="data",
+        )
+
+
+def test_check_inference_datasets_valid_catalog(tmp_path, caplog):
+    # the input and the parameters do not need to be persisted,
+    # and the datasets factories are resolved
+    catalog = DataCatalog.from_config(
+        {
+            "{name}_model": {
+                "type": "pickle.PickleDataset",
+                "filepath": (tmp_path / "{name}.pkl").as_posix(),
+            }
+        }
+    )
+    _check_inference_datasets(
+        pipeline=Pipeline(
+            [
+                node(
+                    predict_fun_with_threshold,
+                    inputs=["my_model", "data", "params:threshold"],
+                    outputs="predictions",
+                )
+            ]
+        ),
+        catalog=catalog,
+        input_name="data",
+    )
+    assert not [
+        record for record in caplog.records if record.levelno >= logging.WARNING
+    ]
+
+
+def test_check_inference_datasets_warnings(tmp_path, caplog):
+    catalog = DataCatalog.from_config(
+        {
+            "model": {
+                "type": "pickle.PickleDataset",
+                "filepath": (tmp_path / "model.pkl").as_posix(),
+                "credentials": "my_creds",
+            }
+        },
+        credentials={"my_creds": {"anon": True}},
+    )
+    catalog["other_model"] = DatasetWithObject(
+        filepath=(tmp_path / "other_model.txt").as_posix(), obj=NotABuiltin()
+    )
+    _check_inference_datasets(
+        pipeline=Pipeline(
+            [
+                node(
+                    predict_fun_with_threshold,
+                    inputs=["model", "data", "other_model"],
+                    outputs="predictions",
+                )
+            ]
+        ),
+        catalog=catalog,
+        input_name="data",
+    )
+    assert "The credentials of the dataset 'model' are not stored" in caplog.text
+    assert "The dataset 'other_model' cannot be described" in caplog.text
+    assert (
+        "declare the dataset in the 'catalog.yml' with builtin arguments only"
+        in caplog.text
+    )
+
+
+class FailingCatalog(DataCatalog):
+    def __getitem__(self, key):
+        raise RuntimeError("Unexpected error")
+
+
+def test_check_inference_datasets_never_fails_on_unexpected_errors(
+    tmp_path, mocker, caplog
+):
+    pipeline = Pipeline(
+        [node(predict_fun, inputs=["model", "data"], outputs="predictions")]
+    )
+    caplog.set_level(logging.DEBUG, logger="kedro_mlflow.mlflow.kedro_pipeline_model")
+
+    # the dataset cannot be retrieved
+    _check_inference_datasets(
+        pipeline=pipeline,
+        catalog=FailingCatalog({"model": MemoryDataset()}),
+        input_name="data",
+    )
+    assert "Unexpected error" in caplog.text
+    caplog.clear()
+
+    # the dataset configuration cannot be computed
+    mocker.patch(
+        "kedro_mlflow.mlflow.kedro_pipeline_model._get_dataset_config",
+        side_effect=RuntimeError("Another unexpected error"),
+    )
+    _check_inference_datasets(
+        pipeline=pipeline,
+        catalog=DataCatalog(
+            {"model": PickleDataset(filepath=(tmp_path / "model.pkl").as_posix())}
+        ),
+        input_name="data",
+    )
+    assert "Another unexpected error" in caplog.text

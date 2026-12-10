@@ -650,6 +650,7 @@ def test_mlflow_hook_save_pipeline_ml_with_name(
 
 
 def test_mlflow_hook_save_pipeline_ml_with_dataset_factory(
+    mocker,
     kedro_project_with_mlflow_conf,
     env_from_dict,
     dummy_pipeline_dataset_factory,
@@ -703,12 +704,15 @@ def test_mlflow_hook_save_pipeline_ml_with_dataset_factory(
         hook_manager = _create_hook_manager()
         _register_hooks(hook_manager, (mlflow_hook,))
         runner.run(pipeline_to_run, dummy_catalog_dataset_factory, hook_manager)
+        exists_spy = mocker.spy(DataCatalog, "exists")
         mlflow_hook.after_pipeline_run(
             run_params=dummy_run_params,
             pipeline=pipeline_to_run,
             catalog=dummy_catalog_dataset_factory,
         )
 
+        # datasets are materialized without checking their existence (I/O)
+        assert exists_spy.call_count == 0
         # test : parameters should have been logged
         trained_model = mlflow.pyfunc.load_model(f"runs:/{run_id}/artifacts")
         # the real test is that the model is loaded without error

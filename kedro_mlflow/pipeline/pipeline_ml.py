@@ -106,7 +106,7 @@ class PipelineML(Pipeline):
         return Pipeline(self.nodes)
 
     @property
-    def inference(self) -> str:
+    def inference(self) -> Pipeline:
         return self._inference
 
     @inference.setter
@@ -293,4 +293,4 @@ class PipelineML(Pipeline):
 
 
 class KedroMlflowPipelineMLError(Exception):
-    """Error raised when the KedroPipelineModel construction fails"""
+    """Error raised when the PipelineML construction fails"""

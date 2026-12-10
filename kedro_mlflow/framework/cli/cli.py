@@ -13,7 +13,6 @@ from kedro.framework.session import KedroSession
 from kedro.framework.startup import bootstrap_project
 from kedro.utils import find_kedro_project, is_kedro_project
 from mlflow.models import infer_signature
-from packaging import version
 
 from kedro_mlflow.framework.cli.cli_utils import write_jinja_template
 from kedro_mlflow.mlflow import KedroPipelineModel
@@ -31,9 +30,6 @@ class KedroClickGroup(click.Group):
             self.add_command(init)
             self.add_command(ui)
             self.add_command(modelify)
-            # self.add_command(run) # TODO : IMPLEMENT THIS FUNCTION
-        # else:
-        #     self.add_command(new) # TODO : IMPLEMENT THIS FUNCTION
 
     def list_commands(self, ctx):
         self.reset_commands()
@@ -333,11 +329,9 @@ def modelify(
             input_example=input_example,
             registered_model_name=registered_model_name,
             await_registration_for=await_registration_for,
+            pip_requirements=pip_requirements,
+            extra_pip_requirements=extra_pip_requirements,
         )
-
-        if version.parse(f"{mlflow.__version__}") >= version.parse("1.20.0"):
-            log_model_kwargs["pip_requirements"] = pip_requirements
-            log_model_kwargs["extra_pip_requirements"] = extra_pip_requirements
 
         if (
             (conda_env is None)

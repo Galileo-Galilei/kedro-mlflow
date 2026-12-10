@@ -26,7 +26,7 @@ class KedroPipelineModel(PythonModel):
         runner: Optional[AbstractRunner] = None,
         copy_mode: Optional[Union[dict[str, str], str]] = "assign",
     ):
-        """[summary]
+        """A mlflow ``PythonModel`` which runs a kedro ``Pipeline`` for prediction.
 
         Args:
             pipeline (Pipeline): A Kedro Pipeline object to
@@ -34,6 +34,9 @@ class KedroPipelineModel(PythonModel):
 
             catalog (DataCatalog): The DataCatalog associated
             to the PipelineMl
+
+            input_name (str): The name of the input of the pipeline
+            which receives the data to predict on.
 
             runner (Optional[AbstractRunner], optional): The kedro
             AbstractRunner to use. Defaults to SequentialRunner if

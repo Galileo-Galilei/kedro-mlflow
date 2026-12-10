@@ -33,7 +33,7 @@ def pipeline_ml_factory(
                 - `copy_mode`: the copy_mode to be used for underlying dataset
                 when loaded in memory
                 - `runner`: the kedro runner to run the model with
-        logging_kwargs:
+        log_model_kwargs:
             extra arguments to be passed to `mlflow.pyfunc.log_model`
             when the PipelineML object is automatically saved at the end of a run.
             See mlflow documentation to see all available options: https://www.mlflow.org/docs/latest/python_api/mlflow.pyfunc.html#mlflow.pyfunc.log_model

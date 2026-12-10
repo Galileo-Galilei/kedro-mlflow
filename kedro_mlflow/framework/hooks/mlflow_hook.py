@@ -16,10 +16,9 @@ from mlflow.models import infer_signature
 from mlflow.tracking import MlflowClient
 from mlflow.utils.validation import MAX_PARAM_VAL_LENGTH
 from omegaconf import OmegaConf
-from pydantic import __version__ as pydantic_version
 
 from kedro_mlflow.config.kedro_mlflow_config import KedroMlflowConfig
-from kedro_mlflow.config.resolvers import resolve_random_name
+from kedro_mlflow.config.resolvers import _register_resolver, resolve_random_name
 from kedro_mlflow.framework.hooks.utils import (
     _assert_mlflow_enabled,
     _flatten_dict,
@@ -62,9 +61,7 @@ class MlflowHook:
 
         self._logger.info(r"Registering new custom resolver: 'km.random_name'")
         if not OmegaConf.has_resolver("km.random_name"):
-            OmegaConf.register_new_resolver(
-                "km.random_name", resolve_random_name, use_cache=True
-            )
+            _register_resolver("km.random_name", resolve_random_name, use_cache=True)
 
         try:
             if "mlflow" not in context.config_loader.config_patterns.keys():
@@ -81,11 +78,7 @@ class MlflowHook:
             # but we got an empty dict
             conf_mlflow_yml = {}
 
-        mlflow_config = (
-            KedroMlflowConfig.model_validate({**conf_mlflow_yml})
-            if pydantic_version > "2.0.0"
-            else KedroMlflowConfig.parse_obj({**conf_mlflow_yml})
-        )
+        mlflow_config = KedroMlflowConfig.model_validate({**conf_mlflow_yml})
 
         self._already_active_mlflow = False
         if mlflow.active_run():

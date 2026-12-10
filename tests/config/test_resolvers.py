@@ -80,7 +80,14 @@ def test_resolve_random_name_is_called_in_project(kedro_project_with_random_name
         assert _is_mlflow_name(context.mlflow.tracking.run.name)
 
 
-@pytest.mark.skip(reason="kedro 0.19.2 does not take use_cache into account")
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "kedro does not take use_cache into account: the config loader recreates the "
+        "config at each access. Should pass once KedroServiceSession / "
+        "LazyOmegaConfigLoader stop recreating it: then remove this marker."
+    ),
+)
 def test_resolve_random_name_is_idempotent(kedro_project_with_random_name):
     bootstrap_project(kedro_project_with_random_name)
     with KedroSession.create(project_path=kedro_project_with_random_name) as session:

@@ -228,6 +228,24 @@ def test_model_tracking_dataset_save_twice(linreg_model):
     assert mlflow_model_ds._describe()["model_uri"] == last_logged_model_uri2
 
 
+def test_model_tracking_dataset_describe(linreg_model):
+    mlflow_model_ds = MlflowModelTrackingDataset(
+        flavor="mlflow.sklearn", save_args={"name": "my_linreg"}
+    )
+    # the name of the save_args is described even before saving
+    assert mlflow_model_ds._describe()["name"] == "my_linreg"
+    assert mlflow_model_ds._describe()["model_id"] is None
+
+    with mlflow.start_run():
+        mlflow_model_ds.save(linreg_model)
+        run_id = mlflow.active_run().info.run_id
+
+    description = mlflow_model_ds._describe()
+    assert description["name"] == "my_linreg"
+    assert description["model_id"] == mlflow.last_logged_model().model_id
+    assert description["run_id"] == run_id
+
+
 # TODO: change the test to load with or without load_args={model_uri}
 def test_load_without_model_uri_in_load_args_and_no_save_before(tracking_uri):
     mlflow.set_tracking_uri(tracking_uri)
@@ -290,6 +308,8 @@ def test_pyfunc_flavor_python_model_save_and_load_tracking_dataset(
     mlflow.set_tracking_uri(tracking_uri)
     mlflow_model_ds = MlflowModelTrackingDataset.from_config(**model_config)
     mlflow_model_ds.save(kedro_pipeline_model)  # no run created in mlflow 3
+    # the dataset does not keep a reference to the saved model
+    assert "python_model" not in mlflow_model_ds._describe()["save_args"]
 
     model_config2 = model_config.copy()
     # add load args in model_config2 with a model uri key pointing to the last saved model

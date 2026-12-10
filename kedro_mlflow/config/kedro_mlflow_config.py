@@ -18,6 +18,11 @@ from pydantic import BaseModel, ConfigDict, PrivateAttr, StrictBool
 
 LOGGER = getLogger(__name__)
 
+# environment variables set from the mlflow credentials by the last call to
+# ``KedroMlflowConfig.setup``, with their values before the export (None if unset),
+# to remove them when another session (or project) of the same process is set up
+_EXPORTED_CREDENTIALS: dict[str, Optional[str]] = {}
+
 # default tracking store, relative to the project root (aligned with mlflow>=3.7 default 'sqlite:///mlflow.db')
 DEFAULT_TRACKING_URI = "sqlite:///mlflow.db"
 # default artifact root of local database stores, relative to the project root
@@ -219,9 +224,12 @@ class KedroMlflowConfig(BaseModel):
             )
 
     def _export_credentials(self, context: KedroContext):
+        # the credentials of a previous session must not leak to this one
+        _restore_exported_credentials()
         conf_creds = context._get_config_credentials()
         mlflow_creds = conf_creds.get(self.server.credentials, {})
         for key, value in mlflow_creds.items():
+            _EXPORTED_CREDENTIALS[key] = os.environ.get(key)
             os.environ[key] = value
 
     def _set_experiment(self):
@@ -306,6 +314,16 @@ def _check_no_legacy_file_store(project_path) -> None:
             "  2. Keep the file store: set 'server.mlflow_tracking_uri: mlruns' in your 'mlflow.yml', "
             "and with mlflow>=3.13 also set the environment variable 'MLFLOW_ALLOW_FILE_STORE=true'."
         )
+
+
+def _restore_exported_credentials() -> None:
+    """Restore the environment variables overwritten by the last credentials export."""
+    for key, previous_value in _EXPORTED_CREDENTIALS.items():
+        if previous_value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = previous_value
+    _EXPORTED_CREDENTIALS.clear()
 
 
 def _validate_uri(project_path: str, uri: Optional[str]) -> str:

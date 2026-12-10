@@ -185,6 +185,8 @@ def test_pyfunc_flavor_python_model_save_and_load_local_fs(
     mlflow_model_ds.save(kedro_pipeline_model)
 
     assert mlflow.active_run() is None
+    # the dataset does not keep a reference to the saved model
+    assert "python_model" not in mlflow_model_ds._describe()["save_args"]
 
     # close the run, create another dataset and reload
     # (emulate a new "kedro run" with the launch of the )

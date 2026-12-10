@@ -1,5 +1,6 @@
 import mlflow
 import pytest
+from kedro.io import DatasetError
 from mlflow.tracking import MlflowClient
 
 from kedro_mlflow.io.metrics import MlflowMetricHistoryDataset
@@ -88,3 +89,9 @@ def test_metric_history_dataset_with_metadata(tmp_path, metadata):
 
     # Metadata should not show in _describe
     assert "metadata" not in metric_ds._describe()
+
+
+@pytest.mark.parametrize("args_name", ["load_args", "save_args"])
+def test_mlflow_metric_history_dataset_invalid_mode(args_name):
+    with pytest.raises(DatasetError, match=rf"{args_name}\['mode'\] must be one of"):
+        MlflowMetricHistoryDataset(key="my_metric", **{args_name: {"mode": "bad_mode"}})

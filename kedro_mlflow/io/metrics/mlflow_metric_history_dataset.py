@@ -1,6 +1,7 @@
 from typing import Any, Optional, Union
 
 from mlflow.entities import Metric
+from kedro.io import DatasetError
 from mlflow.tracking import MlflowClient
 from mlflow.utils.time import get_current_time_millis
 
@@ -10,6 +11,8 @@ from kedro_mlflow.io.metrics.mlflow_abstract_metric_dataset import (
 
 
 class MlflowMetricHistoryDataset(MlflowAbstractMetricDataset):
+    SUPPORTED_MODES = ("list", "dict", "history")
+
     def __init__(
         self,
         key: str = None,
@@ -24,6 +27,16 @@ class MlflowMetricHistoryDataset(MlflowAbstractMetricDataset):
         """
 
         super().__init__(key, run_id, load_args, save_args, metadata)
+
+        for args_name, args in (
+            ("load_args", self._load_args),
+            ("save_args", self._save_args),
+        ):
+            mode = args.get("mode", "list")
+            if mode not in self.SUPPORTED_MODES:
+                raise DatasetError(
+                    f"{args_name}['mode'] must be one of {self.SUPPORTED_MODES}, got '{mode}' instead."
+                )
 
     def _load(self):
         self._validate_run_id()

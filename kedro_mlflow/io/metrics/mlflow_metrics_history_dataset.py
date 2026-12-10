@@ -146,7 +146,9 @@ class MlflowMetricsHistoryDataset(AbstractDataset):
         Args:
             key str: The name of a mlflow metric registered in the run
         """
-        return self._prefix is None or (self._prefix and key.startswith(self._prefix))
+        return self._prefix is None or (
+            self._prefix and key.startswith(f"{self._prefix}.")
+        )
 
     @staticmethod
     def _convert_metric_history_to_list_or_dict(

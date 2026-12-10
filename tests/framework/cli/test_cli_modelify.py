@@ -337,6 +337,42 @@ def test_modelify_with_artifact_path_arg(monkeypatch, kp_for_modelify):
     assert "my_new_model" == logged_model.name
 
 
+def test_modelify_with_registered_model_name_and_await_registration_for(
+    monkeypatch, kp_for_modelify
+):
+    monkeypatch.chdir(kp_for_modelify)
+
+    cli_runner = CliRunner()
+
+    bootstrap_project(Path().cwd())
+    with KedroSession.create() as session:
+        context = session.load_context()
+        catalog = context.catalog
+        catalog.save("trained_model", 2)
+
+    result = cli_runner.invoke(
+        cli_modelify,
+        [
+            "--pipeline",
+            "inference",
+            "--input-name",
+            "my_input_data",
+            "--registered-model-name",
+            "my_registered_model",
+            "--await-registration-for",
+            "10",
+        ],
+        catch_exceptions=True,
+    )
+
+    assert result.exit_code == 0, result.output
+
+    model_versions = context.mlflow.server._mlflow_client.search_model_versions(
+        "name='my_registered_model'"
+    )
+    assert len(model_versions) == 1
+
+
 def test_modelify_with_infer_signature_arg(
     monkeypatch, kp_for_modelify_persistent_input
 ):

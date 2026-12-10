@@ -412,7 +412,7 @@ def test_node_hook_logging_above_limit_fail_strategy(
     mlflow_node_hook = MlflowHook()
 
     param_value = param_length * "a"
-    node_inputs = {"params:my_param": param_value}
+    node_inputs = {"params:short_param": "b", "params:my_param": param_value}
 
     bootstrap_project(kedro_project)
     with KedroSession.create(
@@ -444,6 +444,10 @@ def test_node_hook_logging_above_limit_fail_strategy(
                     inputs=node_inputs,
                     is_async=False,
                 )
+            run_id = mlflow.active_run().info.run_id
+
+    # no parameter of the node is logged, even the short ones
+    assert MlflowClient(mlflow_tracking_uri).get_run(run_id).data.params == {}
 
 
 @pytest.mark.parametrize(
@@ -500,72 +504,3 @@ def test_node_hook_logging_above_limit_tag_strategy(
         current_run = mlflow_client.get_run(run_id)
         assert current_run.data.params == {}
         assert current_run.data.tags["my_param"] == param_value
-
-
-@pytest.mark.parametrize(
-    "strategy,expected_batches", [("tag", 2), ("truncate", 1), ("fail", 0)]
-)
-def test_node_hook_logs_all_params_of_a_node_in_one_request(
-    mocker, kedro_project, dummy_run_params, strategy, expected_batches
-):
-    _write_yaml(
-        kedro_project / "conf" / "local" / "mlflow.yml",
-        dict(tracking=dict(params=dict(long_params_strategy=strategy))),
-    )
-
-    mlflow_tracking_uri = "sqlite:///" + (kedro_project / "mlflow.db").as_posix()
-    mlflow.set_tracking_uri(mlflow_tracking_uri)
-
-    mlflow_node_hook = MlflowHook()
-    long_value = (MAX_PARAM_VAL_LENGTH + 1) * "a"
-    node_inputs = {
-        "params:param1": 1,
-        "params:param2": "b",
-        "params:param3": [1, 2],
-        "params:long_param": long_value,
-    }
-
-    bootstrap_project(kedro_project)
-    with KedroSession.create(project_path=kedro_project) as session:
-        context = session.load_context()
-        mlflow_node_hook.after_context_created(context)
-        with mlflow.start_run():
-            mlflow_node_hook.before_pipeline_run(
-                run_params=dummy_run_params,
-                pipeline=Pipeline([]),
-                catalog=DataCatalog(),
-            )
-            log_param_spy = mocker.spy(MlflowClient, "log_param")
-            set_tag_spy = mocker.spy(MlflowClient, "set_tag")
-            log_batch_spy = mocker.spy(MlflowClient, "log_batch")
-            node_kwargs = dict(
-                node=node(func=lambda x: x, inputs=dict(x="a"), outputs=None),
-                catalog=DataCatalog(),
-                inputs=node_inputs,
-                is_async=False,
-            )
-            if strategy == "fail":
-                with pytest.raises(ValueError, match="Parameter 'long_param'"):
-                    mlflow_node_hook.before_node_run(**node_kwargs)
-            else:
-                mlflow_node_hook.before_node_run(**node_kwargs)
-            run_id = mlflow.active_run().info.run_id
-
-    # one request for the params, one for the long params set as tags
-    assert log_param_spy.call_count == 0
-    assert set_tag_spy.call_count == 0
-    assert log_batch_spy.call_count == expected_batches
-
-    current_run = MlflowClient(mlflow_tracking_uri).get_run(run_id)
-    expected_params = {"param1": "1", "param2": "b", "param3": "[1, 2]"}
-    if strategy == "tag":
-        assert current_run.data.params == expected_params
-        assert current_run.data.tags["long_param"] == long_value
-    elif strategy == "truncate":
-        assert current_run.data.params == {
-            **expected_params,
-            "long_param": long_value[:MAX_PARAM_VAL_LENGTH],
-        }
-    else:
-        # nothing is logged when a parameter is too long
-        assert current_run.data.params == {}

@@ -255,6 +255,37 @@ def test_kedro_mlflow_config_setup_export_credentials(kedro_project_with_mlflow_
     assert os.environ["fake_mlflow_cred"] == "my_fake_cred"
 
 
+def test_kedro_mlflow_config_setup_credentials_do_not_leak_to_next_session(
+    kedro_project_with_mlflow_conf, monkeypatch
+):
+    monkeypatch.setenv("overwritten_cred", "initial_value")
+    (kedro_project_with_mlflow_conf / "conf/base/credentials.yml").write_text(
+        yaml.dump(
+            dict(
+                my_mlflow_creds=dict(
+                    fake_mlflow_cred="my_fake_cred", overwritten_cred="new_value"
+                )
+            )
+        )
+    )
+
+    bootstrap_project(kedro_project_with_mlflow_conf)
+    with KedroSession.create(project_path=kedro_project_with_mlflow_conf) as session:
+        context = session.load_context()
+        KedroMlflowConfig(server=dict(credentials="my_mlflow_creds")).setup(context)
+
+    assert os.environ["fake_mlflow_cred"] == "my_fake_cred"
+    assert os.environ["overwritten_cred"] == "new_value"
+
+    # a new session without credentials does not use the ones of the previous session
+    with KedroSession.create(project_path=kedro_project_with_mlflow_conf) as session:
+        context = session.load_context()
+        KedroMlflowConfig().setup(context)
+
+    assert "fake_mlflow_cred" not in os.environ
+    assert os.environ["overwritten_cred"] == "initial_value"
+
+
 def test_kedro_mlflow_config_setup_tracking_priority(kedro_project_with_mlflow_conf):
     """Test if the mlflow_tracking uri set is the one of mlflow.yml
     if it also exist in credentials.

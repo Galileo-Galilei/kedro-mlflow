@@ -407,9 +407,10 @@ class MlflowHook:
         """
         if self._is_mlflow_enabled:
             if isinstance(pipeline, PipelineML):
-                # Materialize dataset factories
+                # Materialize dataset factories (``get`` does it without any I/O,
+                # unlike ``exists`` which also checks the data on the filesystem)
                 for dataset in pipeline.datasets():
-                    catalog.exists(dataset)
+                    catalog.get(dataset)
 
                 kedro_pipeline_model = KedroPipelineModel(
                     pipeline=pipeline.inference,

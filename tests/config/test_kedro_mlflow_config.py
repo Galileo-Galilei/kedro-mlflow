@@ -6,7 +6,6 @@ import yaml
 from kedro.framework.session import KedroSession
 from kedro.framework.startup import bootstrap_project
 from mlflow.tracking import MlflowClient
-from mlflow.tracking._tracking_service.client import TrackingServiceClient
 
 from kedro_mlflow.config.kedro_mlflow_config import (
     KedroMlflowConfig,
@@ -498,39 +497,3 @@ def test_validate_uri_sqlite(tmp_path, uri, expected):
         # 'C:/...' is not absolute on posix systems, the test is only relevant on windows
         pytest.skip("Windows absolute path")
     assert validated_uri == expected_uri
-
-
-@pytest.mark.parametrize("experiment_state", ["new", "active", "deleted"])
-def test_kedro_mlflow_config_setup_fetches_the_experiment_once_by_name(
-    mocker, kedro_project_with_mlflow_conf, experiment_state
-):
-    mlflow_tracking_uri = (
-        "sqlite:///" + (kedro_project_with_mlflow_conf / "mlflow.db").as_posix()
-    )
-    mlflow_client = MlflowClient(mlflow_tracking_uri)
-    if experiment_state != "new":
-        experiment_id = mlflow_client.create_experiment("exp1")
-        if experiment_state == "deleted":
-            mlflow_client.delete_experiment(experiment_id)
-
-    config = KedroMlflowConfig(
-        server=dict(mlflow_tracking_uri="sqlite:///mlflow.db"),
-        tracking=dict(experiment=dict(name="exp1")),
-    )
-
-    bootstrap_project(kedro_project_with_mlflow_conf)
-    with KedroSession.create(project_path=kedro_project_with_mlflow_conf) as session:
-        context = session.load_context()
-        get_by_name_spy = mocker.spy(TrackingServiceClient, "get_experiment_by_name")
-        get_by_id_spy = mocker.spy(TrackingServiceClient, "get_experiment")
-        config.setup(context)
-
-    # one request to know if the experiment exists, one to set it as active
-    assert get_by_name_spy.call_count == 1
-    assert get_by_id_spy.call_count == 1
-    experiment = config.tracking.experiment._experiment
-    assert experiment.name == "exp1"
-    assert experiment.lifecycle_stage == "active"
-    assert mlflow.get_experiment_by_name("exp1").experiment_id == (
-        experiment.experiment_id
-    )

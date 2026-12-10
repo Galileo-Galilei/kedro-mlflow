@@ -243,6 +243,7 @@ def ui(env: str, port: str, host: str):
 )
 @click.option(
     "--await-registration-for",
+    type=int,
     default=None,
     required=False,
     help="The await_registration_for of mlflow.pyfunc.log_model, see https://www.mlflow.org/docs/latest/python_api/mlflow.pyfunc.html#mlflow.pyfunc.log_model",

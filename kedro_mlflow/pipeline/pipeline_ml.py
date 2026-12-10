@@ -202,9 +202,9 @@ class PipelineML(Pipeline):
         self._logger.warning(MSG_WARNING_PIPELINEML_DEMOTED)
         return self.training.only_nodes_with_outputs(*outputs)
 
-    def to_outputs(self, *outputs: str) -> "PipelineML":  # pragma: no cover
+    def to_outputs(self, *outputs: str) -> "PipelineML":
         # see from_inputs for an explanation of why we don't call super()
-        pipeline = self.training.from_nodes(*outputs)
+        pipeline = self.training.to_outputs(*outputs)
         return self._turn_pipeline_to_ml(pipeline)
 
     def from_nodes(self, *node_names: str) -> "PipelineML":  # pragma: no cover
@@ -223,7 +223,7 @@ class PipelineML(Pipeline):
         return self._turn_pipeline_to_ml(pipeline)
 
     def tag(self, tags: Union[str, Iterable[str]]) -> "PipelineML":
-        pipeline = super().tag(*tags)
+        pipeline = super().tag(tags)
         return self._turn_pipeline_to_ml(pipeline)
 
     def filter(  # noqa: PLR0913
@@ -267,7 +267,7 @@ class PipelineML(Pipeline):
         return other + self.training
 
     # check equality of two pipleinML
-    def __eq__(self, other):  # pragma: no cover
+    def __eq__(self, other):
         if not isinstance(other, PipelineML):
             return False
         return (
@@ -276,6 +276,17 @@ class PipelineML(Pipeline):
             and self.input_name == other.input_name
             and self.kpm_kwargs == other.kpm_kwargs
             and self.log_model_kwargs == other.log_model_kwargs
+        )
+
+    def __hash__(self):
+        # defining __eq__ sets __hash__ to None: equal PipelineML must have equal hashes,
+        # so we hash the (hashable) attributes compared in __eq__
+        return hash(
+            (
+                tuple(self.training.nodes),
+                tuple(self.inference.nodes),
+                self.input_name,
+            )
         )
 
     def __sub__(self, other):  # pragma: no cover

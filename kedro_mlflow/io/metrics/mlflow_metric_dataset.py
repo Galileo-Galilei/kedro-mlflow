@@ -64,13 +64,10 @@ class MlflowMetricDataset(MlflowAbstractMetricDataset):
 
             mlflow_client = MlflowClient()
 
-            # get the metric history if it has been saved previously to ensure
-            #  to retrieve the right data
-            # reminder: this is True even if no run_id was originally specified but a run is active
-            metric_history = (
-                mlflow_client.get_metric_history(run_id=run_id, key=self.key)
-                if self._exists()
-                else []
+            # get the metric history if it has been saved previously to compute the step
+            # (it is empty if the metric does not exist yet in the run)
+            metric_history = mlflow_client.get_metric_history(
+                run_id=run_id, key=self.key
             )
 
             save_args = deepcopy(self._save_args)

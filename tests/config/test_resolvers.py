@@ -10,7 +10,7 @@ from mlflow.utils.name_utils import (
 )
 from omegaconf import OmegaConf
 
-from kedro_mlflow.config.resolvers import resolve_random_name
+from kedro_mlflow.config.resolvers import _register_resolver, resolve_random_name
 
 
 def _write_yaml(filepath, config):
@@ -113,3 +113,27 @@ def test_resolve_random_name_changes_between_sessions(kedro_project_with_random_
     assert _is_mlflow_name(run_names[0])
     assert _is_mlflow_name(run_names[1])
     assert run_names[0] != run_names[1]
+
+
+@pytest.mark.parametrize(
+    "omegaconf_version,expected_method,other_method",
+    [
+        ("2.3.0", "register_new_resolver", "register_resolver"),
+        ("2.4.0", "register_resolver", "register_new_resolver"),
+        ("2.5.0.dev1", "register_resolver", "register_new_resolver"),
+    ],
+)
+def test_register_resolver_uses_the_api_of_the_installed_omegaconf(
+    mocker, omegaconf_version, expected_method, other_method
+):
+    # before omegaconf 2.4, register_resolver is a legacy API without use_cache
+    mocker.patch("omegaconf.__version__", omegaconf_version)
+    expected_mock = mocker.patch.object(OmegaConf, expected_method)
+    other_mock = mocker.patch.object(OmegaConf, other_method)
+
+    _register_resolver("km.fake", resolve_random_name, use_cache=True)
+
+    expected_mock.assert_called_once_with(
+        "km.fake", resolve_random_name, use_cache=True
+    )
+    other_mock.assert_not_called()

@@ -291,7 +291,7 @@ def test_ui_open_http_uri(monkeypatch, mocker, kedro_project):
         "w",
     ) as fhandler:
         yaml.dump(
-            mlflow_config.dict(),
+            mlflow_config.model_dump(),
             fhandler,
             default_flow_style=False,
         )

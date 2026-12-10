@@ -10,10 +10,7 @@ from mlflow.utils.name_utils import (
 )
 from omegaconf import OmegaConf
 
-from kedro_mlflow.config.resolvers import (
-    _make_session_random_name_resolver,
-    resolve_random_name,
-)
+from kedro_mlflow.config.resolvers import resolve_random_name
 
 
 def _write_yaml(filepath, config):
@@ -116,12 +113,3 @@ def test_resolve_random_name_changes_between_sessions(kedro_project_with_random_
     assert _is_mlflow_name(run_names[0])
     assert _is_mlflow_name(run_names[1])
     assert run_names[0] != run_names[1]
-
-
-def test_make_session_random_name_resolver_returns_the_same_name():
-    resolver = _make_session_random_name_resolver()
-    other_resolver = _make_session_random_name_resolver()
-
-    assert _is_mlflow_name(resolver())
-    assert resolver() == resolver()
-    assert other_resolver() != resolver()

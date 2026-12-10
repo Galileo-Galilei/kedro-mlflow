@@ -4,8 +4,10 @@ import mlflow
 from kedro.io import AbstractDataset
 from mlflow.tracking import MlflowClient
 
+from kedro_mlflow.io._logging_activation import LoggingActivationMixin
 
-class MlflowAbstractMetricDataset(AbstractDataset):
+
+class MlflowAbstractMetricDataset(LoggingActivationMixin, AbstractDataset):
     def __init__(
         self,
         key: str = None,
@@ -24,7 +26,6 @@ class MlflowAbstractMetricDataset(AbstractDataset):
         self.run_id = run_id
         self._load_args = load_args or {}
         self._save_args = save_args or {}
-        self._logging_activated = True  # by default, logging is activated!
         self.metadata = metadata
 
     @property
@@ -48,19 +49,6 @@ class MlflowAbstractMetricDataset(AbstractDataset):
     @run_id.setter
     def run_id(self, run_id: str):
         self._run_id = run_id
-
-    # we want to be able to turn logging off for an entire pipeline run
-    # To avoid that a single call to a dataset in the catalog creates a new run automatically
-    # we want to be able to turn everything off
-    @property
-    def _logging_activated(self):
-        return self.__logging_activated
-
-    @_logging_activated.setter
-    def _logging_activated(self, flag):
-        if not isinstance(flag, bool):
-            raise ValueError(f"_logging_activated must be a boolean, got {type(flag)}")
-        self.__logging_activated = flag
 
     def _validate_run_id(self):
         if self.run_id is None:

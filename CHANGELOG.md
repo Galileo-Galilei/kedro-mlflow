@@ -11,6 +11,7 @@
 -   :recycle: Parameters of the inference pipeline are stored as raw values inside the model instead of being logged as ``params_<name>.pkl`` artifacts, which were never read ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
 
 -   :arrow_up: ``kedro-mlflow`` requires ``pydantic>=2.0.0``, which was already required by ``mlflow>=3.0.0``. The configuration no longer uses the deprecated pydantic v1 API, and the ``km.random_name`` resolver is registered with ``OmegaConf.register_resolver`` when available (``omegaconf>=2.4``), which removes deprecation warnings at each session ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
+-   :recycle: The activation of the mlflow logging of the ``kedro-mlflow`` datasets is shared in a single mixin instead of being copied in 4 classes, and the datasets whose logging is switched off when the tracking is disabled are detected with ``isinstance`` instead of a class name starting with ``Mlflow`` ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 
 ### Removed
 

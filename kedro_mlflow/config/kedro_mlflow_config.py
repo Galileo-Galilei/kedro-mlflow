@@ -20,6 +20,11 @@ from kedro_mlflow._compat import register_request_header_provider
 
 LOGGER = getLogger(__name__)
 
+# environment variables set from the mlflow credentials by the last call to
+# ``KedroMlflowConfig.setup``, with their values before the export (None if unset),
+# to remove them when another session (or project) of the same process is set up
+_EXPORTED_CREDENTIALS: dict[str, Optional[str]] = {}
+
 # default tracking store, relative to the project root (aligned with mlflow>=3.7 default 'sqlite:///mlflow.db')
 DEFAULT_TRACKING_URI = "sqlite:///mlflow.db"
 # default artifact root of local database stores, relative to the project root
@@ -221,6 +226,8 @@ class KedroMlflowConfig(BaseModel):
             )
 
     def _export_credentials(self, context: KedroContext):
+        # the credentials of a previous session must not leak to this one
+        _restore_exported_credentials()
         try:
             conf_creds = context.config_loader["credentials"]
         except MissingConfigException:
@@ -228,6 +235,7 @@ class KedroMlflowConfig(BaseModel):
             conf_creds = {}
         mlflow_creds = conf_creds.get(self.server.credentials, {})
         for key, value in mlflow_creds.items():
+            _EXPORTED_CREDENTIALS[key] = os.environ.get(key)
             os.environ[key] = value
 
     def _set_experiment(self):
@@ -243,33 +251,27 @@ class KedroMlflowConfig(BaseModel):
         )
         # Deal with two side case when retrieving the experiment
         if mlflow_experiment is None:
-            # we create the experiment if it does not exists
-            self.server._mlflow_client.create_experiment(
+            # we create the experiment if it does not exists, with the creation
+            # arguments of the configuration (mlflow.set_experiment cannot pass them)
+            experiment_id = self.server._mlflow_client.create_experiment(
                 name=self.tracking.experiment.name,
                 artifact_location=self.tracking.experiment.create_experiment_kwargs.artifact_location,
                 tags=self.tracking.experiment.create_experiment_kwargs.tags,
             )
-        elif (
-            self.tracking.experiment.restore_if_deleted
-            and mlflow_experiment.lifecycle_stage == "deleted"
-        ):
-            # the experiment was created, then deleted : we have to restore it manually before setting it as the active one
-            self.server._mlflow_client.restore_experiment(
-                mlflow_experiment.experiment_id
-            )
+        else:
+            experiment_id = mlflow_experiment.experiment_id
+            if (
+                self.tracking.experiment.restore_if_deleted
+                and mlflow_experiment.lifecycle_stage == "deleted"
+            ):
+                # the experiment was created, then deleted : we have to restore it manually before setting it as the active one
+                self.server._mlflow_client.restore_experiment(experiment_id)
 
-        # this creates the experiment if it does not exists
-        # but it has been done by prvious 'else' to have advanced control at creation
-        # It creates a global variable with the experiment
-        # but returns nothing
-        mlflow.set_experiment(experiment_name=self.tracking.experiment.name)
-
-        # we do not use "experiment" variable directly but we fetch again from the database
-        # because if it did not exists at all, it was created by previous command
-        self.tracking.experiment._experiment = (
-            self.server._mlflow_client.get_experiment_by_name(
-                name=self.tracking.experiment.name
-            )
+        # set the experiment as the active one (global variable of mlflow). We use
+        # its id rather than its name to avoid fetching it by name again: mlflow
+        # fetches it once by id and returns it, with its up-to-date lifecycle stage
+        self.tracking.experiment._experiment = mlflow.set_experiment(
+            experiment_id=experiment_id
         )
 
 
@@ -312,6 +314,16 @@ def _check_no_legacy_file_store(project_path) -> None:
             "  2. Keep the file store: set 'server.mlflow_tracking_uri: mlruns' in your 'mlflow.yml', "
             "and with mlflow>=3.13 also set the environment variable 'MLFLOW_ALLOW_FILE_STORE=true'."
         )
+
+
+def _restore_exported_credentials() -> None:
+    """Restore the environment variables overwritten by the last credentials export."""
+    for key, previous_value in _EXPORTED_CREDENTIALS.items():
+        if previous_value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = previous_value
+    _EXPORTED_CREDENTIALS.clear()
 
 
 def _validate_uri(project_path: str, uri: Optional[str]) -> str:

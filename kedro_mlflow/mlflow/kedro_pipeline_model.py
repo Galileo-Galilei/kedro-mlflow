@@ -6,7 +6,6 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from kedro.framework.hooks import _create_hook_manager
 from kedro.io import DataCatalog, MemoryDataset
 from kedro.io.core import DatasetNotFoundError, parse_dataset_definition
 from kedro.pipeline import Pipeline
@@ -14,6 +13,7 @@ from kedro.runner import AbstractRunner, SequentialRunner
 from kedro.utils import load_obj
 from mlflow.pyfunc import PythonModel
 
+from kedro_mlflow._compat import _create_hook_manager
 from kedro_mlflow.io.artifacts import MlflowArtifactDataset
 from kedro_mlflow.pipeline.pipeline_ml import PipelineML
 

@@ -2,8 +2,9 @@ import re
 from typing import Any, Callable
 
 import omegaconf
-from mlflow.utils.name_utils import _generate_random_name
 from omegaconf import OmegaConf
+
+from kedro_mlflow._compat import _generate_random_name
 
 
 def resolve_random_name():

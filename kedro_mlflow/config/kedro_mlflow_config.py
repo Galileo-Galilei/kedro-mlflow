@@ -6,7 +6,7 @@ from typing import Literal, Optional
 from urllib.parse import urlparse
 
 import mlflow
-import mlflow.tracking.request_header.registry as mtrr  # necessary to access the global variable '_request_header_provider_registry' of the namespace
+from kedro.config import MissingConfigException
 from kedro.framework.context import KedroContext
 from kedro.utils import load_obj
 from mlflow.entities import Experiment
@@ -15,6 +15,8 @@ from mlflow.tracking.request_header.abstract_request_header_provider import (
     RequestHeaderProvider,
 )
 from pydantic import BaseModel, ConfigDict, PrivateAttr, StrictBool
+
+from kedro_mlflow._compat import _register_request_header_provider_in_mlflow
 
 LOGGER = getLogger(__name__)
 
@@ -219,14 +221,18 @@ class KedroMlflowConfig(BaseModel):
             )
 
             # the "register" method because expects a callable class with no arguments so we tricked it with a lambda
-            mtrr._request_header_provider_registry.register(
+            _register_request_header_provider_in_mlflow(
                 lambda: request_header_provider_class(**init_kwargs)
             )
 
     def _export_credentials(self, context: KedroContext):
         # the credentials of a previous session must not leak to this one
         _restore_exported_credentials()
-        conf_creds = context._get_config_credentials()
+        try:
+            conf_creds = context.config_loader["credentials"]
+        except MissingConfigException:
+            # the project has no credentials file
+            conf_creds = {}
         mlflow_creds = conf_creds.get(self.server.credentials, {})
         for key, value in mlflow_creds.items():
             _EXPORTED_CREDENTIALS[key] = os.environ.get(key)

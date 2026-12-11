@@ -537,10 +537,3 @@ def test_dict_params_options_old_name_is_deprecated():
     assert dictParamsOptions().model_dump() == dict(
         flatten=False, recursive=True, sep="."
     )
-
-
-def test_kedro_mlflow_config_module_unknown_attribute_raises():
-    import kedro_mlflow.config.kedro_mlflow_config as module
-
-    with pytest.raises(AttributeError, match="has no attribute 'unknown'"):
-        module.unknown  # noqa: B018

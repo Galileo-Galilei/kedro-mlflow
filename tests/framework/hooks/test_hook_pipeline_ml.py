@@ -203,7 +203,7 @@ def dummy_run_params(tmp_path):
         "node_names": [],
         "from_inputs": [],
         "load_versions": [],
-        "pipeline_name": "my_cool_pipeline",
+        "pipeline_names": ["my_cool_pipeline"],
         "extra_params": [],
     }
     return dummy_run_params
@@ -916,7 +916,7 @@ def test_mlflow_hook_pipeline_ml_not_checked_without_model_logging(
         mlflow_hook.after_context_created(context)
         if disable_tracking:
             mlflow_hook.mlflow_config.tracking.disable_tracking.pipelines = [
-                dummy_run_params["pipeline_name"]
+                dummy_run_params["pipeline_names"][0]
             ]
         mlflow_hook.before_pipeline_run(
             run_params=dummy_run_params,

@@ -9,15 +9,16 @@ from kedro_mlflow.framework.hooks import MlflowHook
 
 
 @pytest.mark.parametrize(
-    "pipeline_name,expected_mlflow_run_name",
+    "pipeline_names,expected_mlflow_run_name",
     [
-        ("my_cool_pipeline", "my_cool_pipeline"),
-        ("__default__", "__default__"),
+        (["my_cool_pipeline"], "my_cool_pipeline"),
+        (["__default__"], "__default__"),
         (None, "__default__"),
+        (["pipeline1", "pipeline2"], "pipeline1+pipeline2"),
     ],
 )
 def test_pipeline_use_pipeline_name_as_run_name(
-    kedro_project, pipeline_name, expected_mlflow_run_name
+    kedro_project, pipeline_names, expected_mlflow_run_name
 ):
     dummy_run_params = {
         "run_id": "1234",
@@ -30,7 +31,7 @@ def test_pipeline_use_pipeline_name_as_run_name(
         "node_names": [],
         "from_inputs": [],
         "load_versions": [],
-        "pipeline_name": pipeline_name,
+        "pipeline_names": pipeline_names,
         "extra_params": [],
     }
 

@@ -1,3 +1,4 @@
+import warnings
 from tempfile import TemporaryDirectory
 
 import mlflow
@@ -216,3 +217,20 @@ def test_metrics_history_dataset_with_metadata(metadata):
 
     # Metadata should not show in _describe
     assert "metadata" not in mlflow_model_ds._describe()
+
+
+def test_log_args_is_deprecated(linreg_path):
+    with pytest.warns(FutureWarning, match="'log_args' argument .* is deprecated"):
+        MlflowModelLocalFileSystemDataset(
+            filepath=linreg_path.as_posix(),
+            flavor="mlflow.sklearn",
+            log_args={"registered_model_name": "my_model"},
+        )
+
+
+def test_no_deprecation_warning_without_log_args(linreg_path):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        MlflowModelLocalFileSystemDataset(
+            filepath=linreg_path.as_posix(), flavor="mlflow.sklearn"
+        )

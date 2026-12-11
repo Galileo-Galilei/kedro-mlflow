@@ -1,5 +1,4 @@
 import shutil
-import warnings
 from os.path import exists
 from typing import Any, Optional
 
@@ -20,7 +19,6 @@ class MlflowModelLocalFileSystemDataset(MlflowAbstractModelDataSet):
         pyfunc_workflow: Optional[str] = None,
         load_args: dict[str, Any] = None,
         save_args: dict[str, Any] = None,
-        log_args: dict[str, Any] = None,
         version: Version = None,
         metadata: Optional[dict[str, Any]] = None,
     ) -> None:
@@ -41,8 +39,6 @@ class MlflowModelLocalFileSystemDataset(MlflowAbstractModelDataSet):
                 function from specified `flavor`. Defaults to None.
             save_args (dict[str, Any], optional): Arguments to `save_model`
                 function from specified `flavor`. Defaults to None.
-            log_args (dict[str, Any], optional): Deprecated, ignored: the model
-                is only saved locally. It will be removed in a future release.
             version (Version, optional): Kedro version to use. Defaults to None.
             metadata: Any arbitrary metadata.
                 This is ignored by Kedro, but may be consumed by users or external plugins.
@@ -50,15 +46,6 @@ class MlflowModelLocalFileSystemDataset(MlflowAbstractModelDataSet):
         Raises:
             DatasetError: When passed `flavor` does not exist.
         """
-        if log_args is not None:
-            warnings.warn(
-                "The 'log_args' argument of 'MlflowModelLocalFileSystemDataset' is ignored "
-                "because the model is only saved locally. It is deprecated and will be "
-                "removed in a future release: remove it from your catalog.",
-                FutureWarning,
-                stacklevel=2,
-            )
-
         super().__init__(
             filepath=filepath,
             flavor=flavor,

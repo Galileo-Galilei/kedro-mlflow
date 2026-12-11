@@ -1,3 +1,5 @@
+import warnings
+
 import mlflow
 import pytest
 from kedro.io.core import DatasetError
@@ -24,6 +26,28 @@ def test_mlflow_model_registry_alias_and_stage_or_version_fails(tmp_path):
         MlflowModelRegistryDataset(
             model_name="demo_model", alias="my_alias", stage_or_version="my_stage"
         )
+
+
+@pytest.mark.parametrize("stage", ["Production", "staging", "Archived", "None"])
+def test_mlflow_model_registry_stage_is_deprecated(stage):
+    with pytest.warns(FutureWarning, match="Loading a registered model by stage"):
+        MlflowModelRegistryDataset(model_name="demo_model", stage_or_version=stage)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(),
+        dict(stage_or_version=1),
+        dict(stage_or_version="2"),
+        dict(stage_or_version="latest"),
+        dict(alias="champion"),
+    ],
+)
+def test_mlflow_model_registry_version_or_alias_is_not_deprecated(kwargs):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        MlflowModelRegistryDataset(model_name="demo_model", **kwargs)
 
 
 def test_mlflow_model_registry_logs_run_id(caplog, tmp_path, monkeypatch):
@@ -96,9 +120,10 @@ def test_mlflow_model_registry_load_given_stage_or_version(tmp_path, monkeypatch
     assert loaded_model.metadata.run_id == runs[3]
 
     # case 2: a stage is provided, we take the last model with this stage
-    ml_ds = MlflowModelRegistryDataset(
-        model_name="demo_model", stage_or_version="staging"
-    )
+    with pytest.warns(FutureWarning, match="Loading a registered model by stage"):
+        ml_ds = MlflowModelRegistryDataset(
+            model_name="demo_model", stage_or_version="staging"
+        )
     loaded_model = ml_ds.load()
     assert loaded_model.metadata.run_id == runs[2]
 

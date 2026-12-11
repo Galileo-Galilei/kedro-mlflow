@@ -359,7 +359,8 @@ def _validate_uri(project_path: str, uri: Optional[str]) -> str:
         return uri
 
     # if no tracking uri is provided, we register the runs locally at the root of the project
-    pathlib_uri = PurePath(uri)
+    # Path and not PurePath: PurePath.as_uri() is deprecated since python 3.14
+    pathlib_uri = Path(uri)
 
     if pathlib_uri.is_absolute():
         valid_uri = pathlib_uri.as_uri()

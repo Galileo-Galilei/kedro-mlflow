@@ -40,6 +40,7 @@
 -   :bug: ``MlflowMetricHistoryDataset`` raises a ``DatasetError`` at creation when the ``mode`` of its ``load_args`` or ``save_args`` is not supported, instead of silently logging nothing (save) or raising an ``UnboundLocalError`` (load) ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 -   :bug: ``MlflowMetricsHistoryDataset`` no longer loads the metrics of another dataset whose prefix starts with its own prefix (e.g. ``lossy`` for ``loss``) ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 -   :bug: The ``--await-registration-for`` option of ``kedro mlflow modelify`` is converted to an integer, it previously made the registration fail ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
+-   :bug: Models logged with an ``input_example`` with ``pipeline_ml_factory`` or ``KedroPipelineModel`` get their signature inferred when the path of their artifacts contains spaces or non-ascii characters, instead of being logged without signature after a "Failed to infer model signature" warning. The misleading warning "The URI ... is considered relative" is no longer emitted each time such a model is logged ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 
 ## [2.0.3] - 2026-05-10
 

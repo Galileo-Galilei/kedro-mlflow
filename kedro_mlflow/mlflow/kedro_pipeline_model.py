@@ -44,7 +44,7 @@ class KedroPipelineModel(PythonModel):
             None.
 
             copy_mode (Optional[Union[dict[str,str], str]]):
-            The copy_mode of each DataSet of the catalog
+            The copy_mode of each dataset of the catalog
             when reconstructing the DataCatalog in memory.
             The default is "assign".
             You can pass either:

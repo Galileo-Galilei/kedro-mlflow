@@ -1,4 +1,5 @@
 import os
+import warnings
 from contextlib import contextmanager
 from logging import getLogger
 from pathlib import Path, PurePath
@@ -95,7 +96,7 @@ class RunOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class dictParamsOptions(BaseModel):
+class DictParamsOptions(BaseModel):
     flatten: StrictBool = False
     recursive: StrictBool = True
     sep: str = "."
@@ -104,7 +105,7 @@ class dictParamsOptions(BaseModel):
 
 
 class MlflowParamsOptions(BaseModel):
-    dict_params: dictParamsOptions = dictParamsOptions()
+    dict_params: DictParamsOptions = DictParamsOptions()
     long_params_strategy: Literal["fail", "truncate", "tag"] = "fail"
 
     model_config = ConfigDict(extra="forbid")
@@ -381,3 +382,16 @@ def _validate_uri(project_path: str, uri: Optional[str]) -> str:
             valid_uri = uri
 
     return valid_uri
+
+
+def __getattr__(name: str):
+    # deprecated aliases of renamed objects
+    if name == "dictParamsOptions":
+        warnings.warn(
+            "'dictParamsOptions' is deprecated and will be removed in a future release: "
+            "use 'DictParamsOptions' instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        return DictParamsOptions
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

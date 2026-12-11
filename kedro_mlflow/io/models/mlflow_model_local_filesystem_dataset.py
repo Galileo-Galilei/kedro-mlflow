@@ -5,11 +5,11 @@ from typing import Any, Optional
 from kedro.io import Version
 
 from kedro_mlflow.io.models.mlflow_abstract_model_dataset import (
-    MlflowAbstractModelDataSet,
+    MlflowAbstractModelDataset,
 )
 
 
-class MlflowModelLocalFileSystemDataset(MlflowAbstractModelDataSet):
+class MlflowModelLocalFileSystemDataset(MlflowAbstractModelDataset):
     """Wrapper for saving, logging and loading for all MLflow model flavor."""
 
     def __init__(
@@ -23,7 +23,7 @@ class MlflowModelLocalFileSystemDataset(MlflowAbstractModelDataSet):
         version: Version = None,
         metadata: Optional[dict[str, Any]] = None,
     ) -> None:
-        """Initialize the Kedro MlflowModelDataSet.
+        """Initialize the Kedro MlflowModelLocalFileSystemDataset.
 
         Parameters are passed from the Data Catalog.
 

@@ -56,7 +56,7 @@ class MlflowMetricsHistoryDataset(LoggingActivationMixin, AbstractDataset):
         self._run_id = run_id
 
     def _load(self) -> Metricsdict:
-        """Load MlflowMetricDataSet.
+        """Load MlflowMetricsHistoryDataset.
 
         Returns:
             dict[str, Union[int, float]]: dictionary with MLflow metrics dataset.

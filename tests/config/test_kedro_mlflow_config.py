@@ -528,3 +528,19 @@ def test_validate_uri_sqlite(tmp_path, uri, expected):
         # 'C:/...' is not absolute on posix systems, the test is only relevant on windows
         pytest.skip("Windows absolute path")
     assert validated_uri == expected_uri
+
+
+def test_dict_params_options_old_name_is_deprecated():
+    with pytest.warns(FutureWarning, match="use 'DictParamsOptions'"):
+        from kedro_mlflow.config.kedro_mlflow_config import dictParamsOptions
+
+    assert dictParamsOptions().model_dump() == dict(
+        flatten=False, recursive=True, sep="."
+    )
+
+
+def test_kedro_mlflow_config_module_unknown_attribute_raises():
+    import kedro_mlflow.config.kedro_mlflow_config as module
+
+    with pytest.raises(AttributeError, match="has no attribute 'unknown'"):
+        module.unknown  # noqa: B018

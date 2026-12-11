@@ -22,6 +22,10 @@
 -   :recycle: The private APIs of ``kedro`` and ``mlflow`` used by ``kedro-mlflow`` are gathered in a single ``kedro_mlflow._compat`` module, and the credentials are read with the public ``config_loader`` API ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 -   :recycle: The activation of the mlflow logging of the ``kedro-mlflow`` datasets is shared in a single mixin instead of being copied in 4 classes, and the datasets whose logging is switched off when the tracking is disabled are detected with ``isinstance`` instead of a class name starting with ``Mlflow`` ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 
+### Deprecated
+
+-   :wastebasket: Loading a model from the registry by stage with ``MlflowModelRegistryDataset(stage_or_version=<stage>)`` raises a ``FutureWarning``: model registry stages are deprecated by mlflow since 2.9.0 and will be removed in a future major release of mlflow, but loading by stage emits no warning in mlflow itself. Use ``alias`` instead. Versions and ``latest`` are not affected ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
+
 ### Removed
 
 -   :boom: The ``parameters_saving_folder`` argument of ``KedroPipelineModel.extract_pipeline_artifacts`` is removed, since parameters are no longer logged as artifacts. Remove it from your calls. Models logged with previous versions can still be loaded ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))

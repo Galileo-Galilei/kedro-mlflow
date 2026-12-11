@@ -162,8 +162,8 @@ my_model:
 The ``MlflowModelRegistryDataset`` accepts the following arguments:
 
 - ``model_name`` (str): The name of the registered model is the mlflow registry
-- ``stage_or_version`` (str): A valid stage (either "staging" or "production") or version number for the registred model.Default to None,(internally converted to "latest" if no alias si provided) which fetch the last version and the higher "stage" available.
-- ``alias`` (str): A valid alias, which is used instead of stage to filter model since mlflow 2.9.0. Will raise an error if both ``stage_or_version`` and ``alias`` are provided.
+- ``stage_or_version`` (str): A version number of the registered model. Default to None, internally converted to "latest" if no alias is provided, which fetches the last version. A stage (e.g. "staging" or "production") is still accepted but raises a ``FutureWarning``: stages are [deprecated by mlflow since 2.9.0](https://mlflow.org/docs/latest/model-registry.html#migrating-from-stages), use ``alias`` instead.
+- ``alias`` (str): A valid alias (e.g. "champion"), which replaces stages to select a model version since mlflow 2.9.0. Will raise an error if both ``stage_or_version`` and ``alias`` are provided.
 - ``flavor`` (str): Built-in or custom MLflow model flavor module. Must be Python-importable.
 - ``pyfunc_workflow`` (str, optional): Either `python_model` or `loader_module`. See [mlflow workflows](https://www.mlflow.org/docs/latest/python_api/mlflow.pyfunc.html#workflows).
 - ``load_args`` (dict[str, Any], optional): Arguments to `load_model` function from specified `flavor`. Defaults to None.
@@ -200,4 +200,13 @@ and with the YAML API in the `catalog.yml` (only for loading an existing model):
 my_model:
     type: kedro_mlflow.io.models.MlflowModelRegistryDataset
     model_name: my_awesome_model
+```
+
+To load a specific version, use an alias set in the registry (e.g. with ``MlflowClient().set_registered_model_alias(name="my_awesome_model", alias="champion", version=1)``):
+
+```yaml
+my_model:
+    type: kedro_mlflow.io.models.MlflowModelRegistryDataset
+    model_name: my_awesome_model
+    alias: champion
 ```

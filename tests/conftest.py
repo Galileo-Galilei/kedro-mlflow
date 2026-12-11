@@ -29,6 +29,22 @@ def disable_telemetry():
         os.environ["DO_NOT_TRACK"] = previous_value
 
 
+@pytest.fixture(autouse=True, scope="session")
+def skip_pip_requirements_inference():
+    """Logging a model infers its pip requirements by loading it in a subprocess,
+    which takes several seconds per model. No test checks the inferred requirements:
+    return the default requirements of the flavor instead, as mlflow does when
+    the inference fails.
+    """
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(
+            mlflow.models,
+            "infer_pip_requirements",
+            lambda *args, fallback=None, **kwargs: fallback or [],
+        )
+        yield
+
+
 @pytest.fixture(scope="session")
 def template_sqlite_db(tmp_path_factory):
     """Create an empty and fully migrated mlflow sqlite database once per session.
@@ -97,7 +113,7 @@ def cleanup_mlflow_after_runs():
 
 
 @pytest.fixture
-def kedro_project(tmp_path):
+def kedro_project(tmp_path, template_sqlite_db):
     # TODO : this is also an integration test since this depends from the kedro version
     config = {
         # "output_dir": tmp_path,
@@ -121,13 +137,15 @@ def kedro_project(tmp_path):
         tmp_path / _FAKE_PROJECT_NAME / "tests"
     )  # avoid conflicts with pytest
 
+    # pre-create the default tracking database ('sqlite:///mlflow.db' in the project)
+    # to avoid running the migrations in each test
+    copy_template_sqlite_db(template_sqlite_db, tmp_path / _FAKE_PROJECT_NAME)
+
     return tmp_path / _FAKE_PROJECT_NAME
 
 
 @pytest.fixture
-def kedro_project_with_mlflow_conf(kedro_project, template_sqlite_db):
-    # pre-create the default tracking database to avoid running the migrations in each test
-    copy_template_sqlite_db(template_sqlite_db, kedro_project)
+def kedro_project_with_mlflow_conf(kedro_project):
     write_jinja_template(
         src=TEMPLATE_FOLDER_PATH / "mlflow.yml",
         is_cookiecutter=False,

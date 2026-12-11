@@ -13,6 +13,8 @@ from kedro.framework.session import KedroSession
 from kedro.framework.startup import bootstrap_project
 from pytest_lazy_fixtures import lf
 
+from tests.conftest import copy_template_sqlite_db
+
 
 def _write_yaml(filepath, config):
     yaml_str = yaml.dump(config)
@@ -191,9 +193,11 @@ def local_logging_config():
 
 
 @pytest.fixture
-def fake_project(tmp_path, local_logging_config):
+def fake_project(tmp_path, local_logging_config, template_sqlite_db):
     fake_project_dir = Path(tmp_path) / "fake_project"
     (fake_project_dir / "src").mkdir(parents=True)
+    # pre-create the default tracking database to avoid running the migrations
+    copy_template_sqlite_db(template_sqlite_db, fake_project_dir)
 
     pyproject_toml_path = fake_project_dir / "pyproject.toml"
 

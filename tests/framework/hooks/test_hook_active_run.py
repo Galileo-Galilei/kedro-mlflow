@@ -21,7 +21,7 @@ def dummy_run_params(tmp_path):
         "node_names": [],
         "from_inputs": [],
         "load_versions": [],
-        "pipeline_name": "my_cool_pipeline",
+        "pipeline_names": ["my_cool_pipeline"],
         "extra_params": [],
     }
     return dummy_run_params

@@ -50,15 +50,14 @@ def test_mlflow_model_registry_version_or_alias_is_not_deprecated(kwargs):
         MlflowModelRegistryDataset(model_name="demo_model", **kwargs)
 
 
-def test_mlflow_model_registry_logs_run_id(caplog, tmp_path, monkeypatch):
+def test_mlflow_model_registry_logs_run_id(caplog, tmp_path, tracking_uri, monkeypatch):
     # we must change the working directory because when
     # using mlflow with a local database tracking, the artifacts
     # are stored in a relative mlruns/ folder so we need to have
     # the same working directory that the one of the tracking uri
     monkeypatch.chdir(tmp_path)
-    tracking_and_registry_uri = r"sqlite:///" + (tmp_path / "mlruns3.db").as_posix()
-    mlflow.set_tracking_uri(tracking_and_registry_uri)
-    mlflow.set_registry_uri(tracking_and_registry_uri)
+    mlflow.set_tracking_uri(tracking_uri)
+    mlflow.set_registry_uri(tracking_uri)
 
     # setup: we train 2 version of a model under a single
     #  registered model and stage the 2nd one
@@ -88,15 +87,16 @@ def test_mlflow_model_registry_logs_run_id(caplog, tmp_path, monkeypatch):
     assert run_ids[2] in caplog.text
 
 
-def test_mlflow_model_registry_load_given_stage_or_version(tmp_path, monkeypatch):
+def test_mlflow_model_registry_load_given_stage_or_version(
+    tmp_path, tracking_uri, monkeypatch
+):
     # we must change the working directory because when
     # using mlflow with a local database tracking, the artifacts
     # are stored in a relative mlruns/ folder so we need to have
     # the same working directory that the one of the tracking uri
     monkeypatch.chdir(tmp_path)
-    tracking_and_registry_uri = r"sqlite:///" + (tmp_path / "mlruns3.db").as_posix()
-    mlflow.set_tracking_uri(tracking_and_registry_uri)
-    mlflow.set_registry_uri(tracking_and_registry_uri)
+    mlflow.set_tracking_uri(tracking_uri)
+    mlflow.set_registry_uri(tracking_uri)
 
     # setup: we train 3 version of a model under a single
     #  registered model and stage the 2nd one
@@ -109,9 +109,7 @@ def test_mlflow_model_registry_load_given_stage_or_version(tmp_path, monkeypatch
             )
             runs[i + 1] = mlflow.active_run().info.run_id
 
-    client = MlflowClient(
-        tracking_uri=tracking_and_registry_uri, registry_uri=tracking_and_registry_uri
-    )
+    client = MlflowClient(tracking_uri=tracking_uri, registry_uri=tracking_uri)
     client.transition_model_version_stage(name="demo_model", version=2, stage="Staging")
 
     # case 1: no version is provided, we take the last one
@@ -133,15 +131,14 @@ def test_mlflow_model_registry_load_given_stage_or_version(tmp_path, monkeypatch
     assert loaded_model.metadata.run_id == runs[1]
 
 
-def test_mlflow_model_registry_load_given_alias(tmp_path, monkeypatch):
+def test_mlflow_model_registry_load_given_alias(tmp_path, tracking_uri, monkeypatch):
     # we must change the working directory because when
     # using mlflow with a local database tracking, the artifacts
     # are stored in a relative mlruns/ folder so we need to have
     # the same working directory that the one of the tracking uri
     monkeypatch.chdir(tmp_path)
-    tracking_and_registry_uri = r"sqlite:///" + (tmp_path / "mlruns4.db").as_posix()
-    mlflow.set_tracking_uri(tracking_and_registry_uri)
-    mlflow.set_registry_uri(tracking_and_registry_uri)
+    mlflow.set_tracking_uri(tracking_uri)
+    mlflow.set_registry_uri(tracking_uri)
 
     # setup: we train 3 version of a model under a single
     #  registered model and alias the 2nd one
@@ -154,9 +151,7 @@ def test_mlflow_model_registry_load_given_alias(tmp_path, monkeypatch):
             )
             runs[i + 1] = mlflow.active_run().info.run_id
 
-    client = MlflowClient(
-        tracking_uri=tracking_and_registry_uri, registry_uri=tracking_and_registry_uri
-    )
+    client = MlflowClient(tracking_uri=tracking_uri, registry_uri=tracking_uri)
     client.set_registered_model_alias(name="demo_model", alias="champion", version=1)
 
     # case 2: an alias is provided, we take the last model with this stage

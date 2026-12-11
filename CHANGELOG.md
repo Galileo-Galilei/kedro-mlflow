@@ -21,6 +21,7 @@
 -   :arrow_up: ``kedro-mlflow`` requires ``pydantic>=2.0.0``, which was already required by ``mlflow>=3.0.0``. The configuration no longer uses the deprecated pydantic v1 API, and the ``km.random_name`` resolver is registered with ``OmegaConf.register_resolver`` when available (``omegaconf>=2.4``), which removes deprecation warnings at each session ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 -   :recycle: The private APIs of ``kedro`` and ``mlflow`` used by ``kedro-mlflow`` are gathered in a single ``kedro_mlflow._compat`` module, and the credentials are read with the public ``config_loader`` API ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 -   :recycle: The activation of the mlflow logging of the ``kedro-mlflow`` datasets is shared in a single mixin instead of being copied in 4 classes, and the datasets whose logging is switched off when the tracking is disabled are detected with ``isinstance`` instead of a class name starting with ``Mlflow`` ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
+-   :heavy_plus_sign: ``jinja2``, used by ``kedro mlflow init`` to render ``mlflow.yml``, is declared as a dependency of ``kedro-mlflow``: it was imported but only installed as a dependency of ``kedro`` (through ``cookiecutter``) and ``mlflow`` (through ``Flask``), so the command could break if one of them dropped it ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 
 ### Removed
 

@@ -174,21 +174,19 @@ class PipelineML(Pipeline):
             log_model_kwargs=self.log_model_kwargs,
         )
 
-    def only_nodes(self, *node_names: str) -> "Pipeline":  # pragma: no cover
+    def only_nodes(self, *node_names: str) -> "Pipeline":
         self._logger.warning(MSG_WARNING_PIPELINEML_DEMOTED)
         return self.training.only_nodes(*node_names)
 
-    def only_nodes_with_namespaces(
-        self, node_namespaces: str
-    ) -> "Pipeline":  # pragma: no cover
+    def only_nodes_with_namespaces(self, node_namespaces: str) -> "Pipeline":
         self._logger.warning(MSG_WARNING_PIPELINEML_DEMOTED)
         return self.training.only_nodes_with_namespaces(node_namespaces)
 
-    def only_nodes_with_inputs(self, *inputs: str) -> "Pipeline":  # pragma: no cover
+    def only_nodes_with_inputs(self, *inputs: str) -> "Pipeline":
         self._logger.warning(MSG_WARNING_PIPELINEML_DEMOTED)
         return self.training.only_nodes_with_inputs(*inputs)
 
-    def from_inputs(self, *inputs: str) -> "PipelineML":  # pragma: no cover
+    def from_inputs(self, *inputs: str) -> "PipelineML":
         # exceptionnally, we don't call super() because it raises
         # a self._check_degrees_of_freedom() error even if valid cases
         # this is because the pipeline is reconstructed node by node
@@ -198,7 +196,7 @@ class PipelineML(Pipeline):
         pipeline = self.training.from_inputs(*inputs)
         return self._turn_pipeline_to_ml(pipeline)
 
-    def only_nodes_with_outputs(self, *outputs: str) -> "Pipeline":  # pragma: no cover
+    def only_nodes_with_outputs(self, *outputs: str) -> "Pipeline":
         self._logger.warning(MSG_WARNING_PIPELINEML_DEMOTED)
         return self.training.only_nodes_with_outputs(*outputs)
 
@@ -207,17 +205,17 @@ class PipelineML(Pipeline):
         pipeline = self.training.to_outputs(*outputs)
         return self._turn_pipeline_to_ml(pipeline)
 
-    def from_nodes(self, *node_names: str) -> "PipelineML":  # pragma: no cover
+    def from_nodes(self, *node_names: str) -> "PipelineML":
         # see from_inputs for an explanation of why we don't call super()
         pipeline = self.training.from_nodes(*node_names)
         return self._turn_pipeline_to_ml(pipeline)
 
-    def to_nodes(self, *node_names: str) -> "PipelineML":  # pragma: no cover
+    def to_nodes(self, *node_names: str) -> "PipelineML":
         # see from_inputs for an explanation of why we don't call super()
         pipeline = self.training.to_nodes(*node_names)
         return self._turn_pipeline_to_ml(pipeline)
 
-    def only_nodes_with_tags(self, *tags: str) -> "PipelineML":  # pragma: no cover
+    def only_nodes_with_tags(self, *tags: str) -> "PipelineML":
         # see from_inputs for an explanation of why we don't call super()
         pipeline = self.training.only_nodes_with_tags(*tags)
         return self._turn_pipeline_to_ml(pipeline)
@@ -248,7 +246,7 @@ class PipelineML(Pipeline):
         )
         return self._turn_pipeline_to_ml(pipeline)
 
-    def __add__(self, other):  # pragma: no cover
+    def __add__(self, other):
         # This specifically handles the case where we add with an empty pipeline,
         # which is done in the KedroSession.run method since kedro 1.2.0 to handle several pipeline names in the same command:
         # https://github.com/kedro-org/kedro/blob/86304ca0dc6785e8cdad70c988cf83a05fcecb7a/kedro/framework/session/session.py#L348-L351
@@ -257,7 +255,7 @@ class PipelineML(Pipeline):
         self._logger.warning(MSG_WARNING_PIPELINEML_DEMOTED)
         return self.training + other
 
-    def __radd__(self, other):  # pragma: no cover
+    def __radd__(self, other):
         # This specifically handles the case where we add with an empty pipeline,
         # which is done in the KedroSession.run method since kedro 1.2.0 to handle several pipeline names in the same command:
         # https://github.com/kedro-org/kedro/blob/86304ca0dc6785e8cdad70c988cf83a05fcecb7a/kedro/framework/session/session.py#L348-L351
@@ -289,16 +287,16 @@ class PipelineML(Pipeline):
             )
         )
 
-    def __sub__(self, other):  # pragma: no cover
+    def __sub__(self, other):
         self._logger.warning(MSG_WARNING_PIPELINEML_DEMOTED)
         return self.training - other
 
-    def __and__(self, other):  # pragma: no cover
-        # kept for compatibility with KedroContext _filter_pipelinefunction
+    def __and__(self, other):
+        # the intersection keeps the inference, like the other filtering methods
         new_pipeline = super().__and__(other)
         return self._turn_pipeline_to_ml(new_pipeline)
 
-    def __or__(self, other):  # pragma: no cover
+    def __or__(self, other):
         self._logger.warning(MSG_WARNING_PIPELINEML_DEMOTED)
         return self.training | other
 

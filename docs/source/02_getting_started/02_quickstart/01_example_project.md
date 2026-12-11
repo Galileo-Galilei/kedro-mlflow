@@ -5,7 +5,7 @@
 Create a conda environment and install ``kedro-mlflow`` (this will automatically install ``kedro>=0.16.0``).
 
 ```console
-conda create -n km_example python=3.10 --yes
+conda create -n km_example python=3.13 --yes
 conda activate km_example
 pip install kedro-mlflow
 ```

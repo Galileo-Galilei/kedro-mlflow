@@ -26,6 +26,7 @@
 ### Removed
 
 -   :boom: The ``parameters_saving_folder`` argument of ``KedroPipelineModel.extract_pipeline_artifacts`` is removed, since parameters are no longer logged as artifacts. Remove it from your calls. Models logged with previous versions can still be loaded ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
+-   :boom: The ``log_args`` argument of ``MlflowModelLocalFileSystemDataset`` is removed: it was accepted but silently ignored, since this dataset only saves the model locally and never logs it in mlflow. Remove it from your catalog, or use ``MlflowModelTrackingDataset`` to log the model ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 
 ### Fixed
 

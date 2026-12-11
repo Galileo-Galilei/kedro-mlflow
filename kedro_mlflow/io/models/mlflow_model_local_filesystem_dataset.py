@@ -19,7 +19,6 @@ class MlflowModelLocalFileSystemDataset(MlflowAbstractModelDataSet):
         pyfunc_workflow: Optional[str] = None,
         load_args: dict[str, Any] = None,
         save_args: dict[str, Any] = None,
-        log_args: dict[str, Any] = None,
         version: Version = None,
         metadata: Optional[dict[str, Any]] = None,
     ) -> None:

@@ -281,6 +281,44 @@ def dummy_catalog(tmp_path):
 
 
 @pytest.mark.parametrize(
+    "folder_name", ["folder", "folder with spaces", "folder_with_accent_é"]
+)
+def test_kedro_pipeline_model_logged_with_input_example_infers_signature(
+    tmp_path, tracking_uri, pipeline_inference_dummy, folder_name
+):
+    # mlflow validates the input example at logging time with the "file://" uris
+    # of the artifacts, where spaces and non-ascii characters are percent-encoded
+    catalog = DataCatalog(
+        {
+            "raw_data": MemoryDataset(),
+            "data": MemoryDataset(),
+            "model": PickleDataset(
+                filepath=(tmp_path / folder_name / "model.pkl").as_posix()
+            ),
+        }
+    )
+    catalog["model"].save(2)  # emulate model fitting
+    kedro_model = KedroPipelineModel(
+        pipeline=pipeline_inference_dummy, catalog=catalog, input_name="raw_data"
+    )
+
+    mlflow.set_tracking_uri(tracking_uri)
+    with mlflow.start_run():
+        model_info = mlflow.pyfunc.log_model(
+            name="model",
+            python_model=kedro_model,
+            artifacts=kedro_model.extract_pipeline_artifacts(),
+            input_example=pd.DataFrame({"a": [1, 2]}),
+        )
+
+    assert model_info.signature is not None
+    loaded_model = mlflow.pyfunc.load_model(model_info.model_uri)
+    assert loaded_model.predict(pd.DataFrame({"a": [1, 2]})).equals(
+        pd.DataFrame({"a": [2, 4]})
+    )
+
+
+@pytest.mark.parametrize(
     "copy_mode,expected",
     [
         (None, {"raw_data": None, "data": None, "model": None}),

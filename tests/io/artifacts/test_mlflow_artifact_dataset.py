@@ -140,19 +140,9 @@ def test_is_versioned_dataset_logged_correctly_in_mlflow(tmp_path, mlflow_client
         # Check if just one artifact was created in given run.
         assert len(run_artifacts) == 1
 
-        # specific trick to manage different behaviour between mlflow 1 and 2
-        if hasattr(mlflow_client, "download_artifacts"):
-            # download with mlflow 1
-            artifact_path = mlflow_client.download_artifacts(
-                run_id=run_id, path=run_artifacts[0]
-            )
-        else:
-            # download with mlflow 2
-            from mlflow.artifacts import download_artifacts
-
-            artifact_path = download_artifacts(
-                run_id=run_id, artifact_path=run_artifacts[0]
-            )
+        artifact_path = mlflow_client.download_artifacts(
+            run_id=run_id, path=run_artifacts[0]
+        )
 
         # Check if saved artifact is file and not folder where versioned datasets are stored.
         assert Path(artifact_path).is_file()

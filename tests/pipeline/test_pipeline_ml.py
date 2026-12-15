@@ -600,6 +600,44 @@ def test_pipeline_ml_to_outputs(pipeline_with_tag, pipeline_ml_with_tag):
     assert filtered_pipeline_ml.inference == pipeline_ml_with_tag.inference
 
 
+@pytest.mark.parametrize(
+    "filter_pipeline",
+    [
+        lambda pipeline: pipeline.from_inputs("data"),
+        lambda pipeline: pipeline.from_nodes("train_fun"),
+        lambda pipeline: pipeline.to_nodes("train_fun"),
+        lambda pipeline: pipeline.only_nodes_with_tags("training"),
+        lambda pipeline: pipeline & Pipeline([pipeline.nodes[1]]),
+    ],
+    ids=["from_inputs", "from_nodes", "to_nodes", "only_nodes_with_tags", "and"],
+)
+def test_pipeline_ml_filtering_methods_preserve_pipeline_ml(
+    pipeline_with_tag, pipeline_ml_with_tag, filter_pipeline
+):
+    # the training is filtered like a kedro Pipeline, the inference is unmodified
+    filtered_pipeline_ml = filter_pipeline(pipeline_ml_with_tag)
+
+    assert isinstance(filtered_pipeline_ml, PipelineML)
+    assert filtered_pipeline_ml.nodes == filter_pipeline(pipeline_with_tag).nodes
+    assert filtered_pipeline_ml.inference == pipeline_ml_with_tag.inference
+    assert filtered_pipeline_ml.input_name == pipeline_ml_with_tag.input_name
+
+
+def test_pipeline_ml_only_nodes_with_inputs(caplog, pipeline_ml_with_tag):
+    """Like only_nodes, only_nodes_with_inputs returns only the training pipeline"""
+    filtered_pipeline = pipeline_ml_with_tag.only_nodes_with_inputs("raw_data")
+
+    assert not isinstance(filtered_pipeline, PipelineML)
+    assert (
+        filtered_pipeline.nodes
+        == pipeline_ml_with_tag.training.only_nodes_with_inputs("raw_data").nodes
+    )
+    assert (
+        "for compatibility with kedro-viz and pipeline resume hints on failure"
+        in caplog.text
+    )
+
+
 def test_pipeline_ml_to_outputs_generate_invalid_pipeline_ml(pipeline_ml_with_tag):
     # "model" is no longer an output of the training: it is a free input of inference
     with pytest.raises(KedroMlflowPipelineMLError, match="No free input is allowed"):

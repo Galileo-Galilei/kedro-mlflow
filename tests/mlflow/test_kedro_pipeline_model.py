@@ -290,7 +290,13 @@ def dummy_catalog(tmp_path):
     ],
 )
 def test_model_packaging_with_copy_mode(
-    tmp_path, tmp_folder, pipeline_inference_dummy, dummy_catalog, copy_mode, expected
+    tmp_path,
+    tracking_uri,
+    tmp_folder,
+    pipeline_inference_dummy,
+    dummy_catalog,
+    copy_mode,
+    expected,
 ):
     dummy_catalog["model"].save(2)  # emulate model fitting
 
@@ -303,8 +309,7 @@ def test_model_packaging_with_copy_mode(
 
     artifacts = kedro_model.extract_pipeline_artifacts()
 
-    mlflow_tracking_uri = "sqlite:///" + (tmp_path / "mlflow.db").as_posix()
-    mlflow.set_tracking_uri(mlflow_tracking_uri)
+    mlflow.set_tracking_uri(tracking_uri)
     with mlflow.start_run():
         mlflow.pyfunc.log_model(
             artifact_path="model",
@@ -348,7 +353,9 @@ def test_kedro_pipeline_model_with_wrong_copy_mode_type(
 # some memory datasets inside the catalog are persisted?
 
 
-def test_model_packaging_too_many_artifacts(tmp_path, pipeline_inference_dummy):
+def test_model_packaging_too_many_artifacts(
+    tmp_path, tracking_uri, pipeline_inference_dummy
+):
     catalog = DataCatalog(
         {
             "raw_data": PickleDataset(
@@ -377,8 +384,7 @@ def test_model_packaging_too_many_artifacts(tmp_path, pipeline_inference_dummy):
         pipeline=pipeline_inference_dummy, catalog=catalog, input_name="raw_data"
     )
 
-    mlflow_tracking_uri = "sqlite:///" + (tmp_path / "mlflow.db").as_posix()
-    mlflow.set_tracking_uri(mlflow_tracking_uri)
+    mlflow.set_tracking_uri(tracking_uri)
 
     with pytest.raises(
         ValueError, match="Provided artifacts do not match catalog entries"
@@ -399,7 +405,9 @@ def test_model_packaging_too_many_artifacts(tmp_path, pipeline_inference_dummy):
         )
 
 
-def test_model_packaging_missing_artifacts(tmp_path, pipeline_inference_dummy):
+def test_model_packaging_missing_artifacts(
+    tmp_path, tracking_uri, pipeline_inference_dummy
+):
     catalog = DataCatalog(
         {
             "raw_data": MemoryDataset(),
@@ -416,8 +424,7 @@ def test_model_packaging_missing_artifacts(tmp_path, pipeline_inference_dummy):
         pipeline=pipeline_inference_dummy, catalog=catalog, input_name="raw_data"
     )
 
-    mlflow_tracking_uri = "sqlite:///" + (tmp_path / "mlflow.db").as_posix()
-    mlflow.set_tracking_uri(mlflow_tracking_uri)
+    mlflow.set_tracking_uri(tracking_uri)
 
     with pytest.raises(
         ValueError, match="Provided artifacts do not match catalog entries"
@@ -442,7 +449,9 @@ def test_model_packaging_missing_artifacts(tmp_path, pipeline_inference_dummy):
         )
 
 
-def test_kedro_pipeline_ml_loading_deepcopiable_catalog(tmp_path, tmp_folder):
+def test_kedro_pipeline_ml_loading_deepcopiable_catalog(
+    tmp_path, tracking_uri, tmp_folder
+):
     # create pipelien and catalog. The training will not be triggered
     def fit_fun(data):
         pass
@@ -489,8 +498,7 @@ def test_kedro_pipeline_ml_loading_deepcopiable_catalog(tmp_path, tmp_folder):
     )
     artifacts = kedro_model.extract_pipeline_artifacts()
 
-    mlflow_tracking_uri = "sqlite:///" + (tmp_path / "mlflow.db").as_posix()
-    mlflow.set_tracking_uri(mlflow_tracking_uri)
+    mlflow.set_tracking_uri(tracking_uri)
 
     with mlflow.start_run():
         mlflow.pyfunc.log_model(

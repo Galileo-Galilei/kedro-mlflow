@@ -17,6 +17,7 @@ from pytest_lazy_fixtures import lf
 from kedro_mlflow.framework.cli.cli import (
     modelify as cli_modelify,  # import after changing the path to avoid registering the project, else import pippeliens does not work!
 )
+from tests.conftest import copy_template_sqlite_db
 
 
 def _write_file(filepath, txt):
@@ -24,7 +25,7 @@ def _write_file(filepath, txt):
 
 
 @pytest.fixture
-def kp_for_modelify(tmp_path):
+def kp_for_modelify(tmp_path, template_sqlite_db):
     # TODO: find a better way to inject dynamically
     # the templated config loader without modifying the template
 
@@ -50,6 +51,7 @@ def kp_for_modelify(tmp_path):
     shutil.rmtree(
         tmp_path / _FAKE_MODELIFY_PROJECT_NAME / "tests"
     )  # avoid conflicts with pytest
+    copy_template_sqlite_db(template_sqlite_db, tmp_path / _FAKE_MODELIFY_PROJECT_NAME)
 
     pipeline_registry_py = """
 from kedro.pipeline import Pipeline, node
@@ -131,7 +133,7 @@ def kp_for_modelify_persistent_input(kp_for_modelify):
 
 
 @pytest.fixture
-def kp_for_modelify_with_parameters(tmp_path):
+def kp_for_modelify_with_parameters(tmp_path, template_sqlite_db):
     _FAKE_MODELIFY_PROJECT_NAME = r"kp_for_modelify_with_params"
     config = {
         # "output_dir": tmp_path,
@@ -154,6 +156,7 @@ def kp_for_modelify_with_parameters(tmp_path):
     shutil.rmtree(
         tmp_path / _FAKE_MODELIFY_PROJECT_NAME / "tests"
     )  # avoid conflicts with pytest
+    copy_template_sqlite_db(template_sqlite_db, tmp_path / _FAKE_MODELIFY_PROJECT_NAME)
 
     pipeline_registry_py = """
 from kedro.pipeline import Pipeline, node

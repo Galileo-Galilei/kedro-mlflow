@@ -1,4 +1,3 @@
-import warnings
 from importlib import import_module
 from importlib.util import find_spec
 from pathlib import Path
@@ -98,16 +97,3 @@ class MlflowAbstractModelDataset(LoggingActivationMixin, AbstractVersionedDatase
             )
 
         return import_module(import_path)
-
-
-def __getattr__(name: str):
-    # deprecated aliases of renamed objects
-    if name == "MlflowAbstractModelDataSet":
-        warnings.warn(
-            "'MlflowAbstractModelDataSet' is deprecated and will be removed in a future release: "
-            "use 'MlflowAbstractModelDataset' instead.",
-            FutureWarning,
-            stacklevel=2,
-        )
-        return MlflowAbstractModelDataset
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

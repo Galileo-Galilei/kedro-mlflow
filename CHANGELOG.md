@@ -24,14 +24,11 @@
 -   :arrow_up: Python 3.10, which reached its end of life in October 2026, is no longer supported. Python 3.13 and 3.14 are now tested, and the ``DeprecationWarning`` of ``PurePath.as_uri`` raised with python 3.14 when the tracking uri is an absolute path is removed ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 -   :heavy_plus_sign: ``jinja2``, used by ``kedro mlflow init`` to render ``mlflow.yml``, is declared as a dependency of ``kedro-mlflow``: it was imported but only installed as a dependency of ``kedro`` (through ``cookiecutter``) and ``mlflow`` (through ``Flask``), so the command could break if one of them dropped it ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 
-### Deprecated
-
--   :wastebasket: ``MlflowAbstractModelDataSet`` is renamed ``MlflowAbstractModelDataset``, the name already given by the migration guide to ``kedro-mlflow>=0.12`` (importing it failed), and ``dictParamsOptions`` is renamed ``DictParamsOptions``. The old names still work but raise a ``FutureWarning`` when imported, update your custom model datasets ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
-
 ### Removed
 
 -   :boom: The ``parameters_saving_folder`` argument of ``KedroPipelineModel.extract_pipeline_artifacts`` is removed, since parameters are no longer logged as artifacts. Remove it from your calls. Models logged with previous versions can still be loaded ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
 -   :boom: The ``log_args`` argument of ``MlflowModelLocalFileSystemDataset`` is removed: it was accepted but silently ignored, since this dataset only saves the model locally and never logs it in mlflow. Remove it from your catalog, or use ``MlflowModelTrackingDataset`` to log the model ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
+-   :boom: ``MlflowAbstractModelDataSet`` is renamed ``MlflowAbstractModelDataset``, the name already given by the migration guide to ``kedro-mlflow>=0.12`` (importing it failed), and ``dictParamsOptions`` is renamed ``DictParamsOptions``. The old names are removed: update the imports of your custom model datasets ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 
 ### Fixed
 

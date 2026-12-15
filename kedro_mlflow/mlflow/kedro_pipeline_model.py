@@ -1,10 +1,10 @@
 import logging
-import os
-import re
 from copy import deepcopy
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, Optional, Union
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 from kedro.io import DataCatalog, MemoryDataset
 from kedro.io.core import DatasetNotFoundError, parse_dataset_definition
@@ -16,6 +16,20 @@ from mlflow.pyfunc import PythonModel
 from kedro_mlflow._compat import _create_hook_manager
 from kedro_mlflow.io.artifacts import MlflowArtifactDataset
 from kedro_mlflow.pipeline.pipeline_ml import PipelineML
+
+
+def _artifact_uri_to_path(uri: str) -> Path:
+    """Convert a local path or a "file:///" uri to a path.
+
+    ``Path.from_uri`` does the same but needs python>=3.13. Percent-encoded
+    characters (e.g. spaces) are decoded, and the drive of a Windows uri
+    ("file:///C:/...") is handled by ``url2pathname``.
+    """
+    parsed_uri = urlparse(uri)
+    if parsed_uri.scheme != "file":
+        # a local path (a Windows drive like "C:" is parsed as a scheme)
+        return Path(uri)
+    return Path(url2pathname(parsed_uri.path))
 
 
 class KedroPipelineModel(PythonModel):
@@ -293,30 +307,9 @@ class KedroPipelineModel(PythonModel):
         for name, uri in context.artifacts.items():
             if name.startswith("params:"):
                 continue
-            # in mlflow <2.21, we could just do "Path(uri)"
-            # but in mlflow >=2.21, we should do "Path.from_uri()" but according to this: https://github.com/python/cpython/issues/107465
-            # this only works from python>=3.13
-            # TODO REMOVE THIS HACK WHEN PYTHON >= 3.13 IS THE LOWER BOUND
-            # the bug loks like:
-            #   >>> uri = "file:///C:/Users/username/Documents/file.txt"
-            #   >>> path_uri=Path("file:/C:/Users/username/Documents/file.txt")
-            #   >>> posix_path=path_uri.as_posix() # file:/C:/Users/username/Documents/file.txt" #
-            # notice "file:/"" pathprefix
-
-            posix_path = Path(uri).as_posix()
-            if re.match(pattern=r"file:/\w+", string=posix_path):
-                self._logger.warning(
-                    f"The URI '{uri}' is considered relative : {uri}(due to windows specific bug), retrying conversion"
-                )
-
-                # we remove the "file:/" prefix on windows
-                # and "file:" on posix systems (keep the slash prefix)
-                path_uri = (
-                    Path(posix_path[6:]) if os.name == "nt" else Path(posix_path[5:])
-                )
-
-            else:
-                path_uri = Path(uri)
+            # mlflow gives local paths when the model is loaded, but the original
+            # "file://" uris when it validates the input example at logging time
+            path_uri = _artifact_uri_to_path(uri)
 
             updated_catalog[name]._filepath = path_uri
             self.loaded_catalog[name].save(updated_catalog.load(name))

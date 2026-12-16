@@ -2,6 +2,9 @@
     "ignorePatterns": [
         {
             "pattern": "^https://medium\\.com/"
+        },
+        {
+            "pattern": "^https://img\\.shields\\.io/conda/"
         }
     ],
     "aliveStatusCodes": [

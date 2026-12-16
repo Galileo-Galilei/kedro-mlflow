@@ -55,10 +55,9 @@ class MlflowArtifactDataset(AbstractVersionedDataset):
                 # for logging on remote storage like Azure S3
                 local_path = local_path.as_posix()
 
-                if hasattr(super().save, "__wrapped__"):  # modern dataset
-                    super().save.__wrapped__(self, data)
-                else:  # legacy dataset
-                    super()._save(data)
+                # call the undecorated save of the wrapped dataset: this class
+                # is already decorated by kedro (logging and error handling)
+                super().save.__wrapped__(self, data)
 
                 if self._logging_activated:
                     if self.run_id:
@@ -103,34 +102,16 @@ class MlflowArtifactDataset(AbstractVersionedDataset):
                         else filename
                     )
 
-                    mlflow_client = MlflowClient()
-                    # specific trick to manage different behaviour between mlflow 1 and 2
-                    if hasattr(mlflow_client, "download_artifacts"):
-                        # download in mlflow 1
-                        # we cannot use dst_path, because it downloads the file to "local_path / artifact_path /filename.pkl"
-                        # the artifact_path suffix prevents from loading when we call super._load()
-                        temp_download_filepath = mlflow_client.download_artifacts(
-                            run_id=self.run_id,
-                            path=artifact_path,
-                            # dst_path=local_path.parent.as_posix(),
-                        )
-                    else:
-                        # download in mlflow 2
-                        from mlflow.artifacts import download_artifacts
-
-                        temp_download_filepath = download_artifacts(
-                            run_id=self.run_id,
-                            artifact_path=artifact_path,
-                            # dst_path=local_path.parent.as_posix(),
-                        )
+                    # we cannot use dst_path, because it downloads the file to "local_path / artifact_path /filename.pkl"
+                    # the artifact_path suffix prevents from loading when we call super().load()
+                    temp_download_filepath = MlflowClient().download_artifacts(
+                        run_id=self.run_id, path=artifact_path
+                    )
 
                     shutil.copy(src=temp_download_filepath, dst=local_path)
 
-                # finally, read locally
-                if hasattr(super().load, "__wrapped__"):  # modern dataset
-                    return super().load.__wrapped__(self)
-                else:  # legacy dataset
-                    return super()._load()
+                # finally, read locally with the undecorated load of the wrapped dataset
+                return super().load.__wrapped__(self)
 
         # rename the class
         parent_name = dataset_obj.__name__

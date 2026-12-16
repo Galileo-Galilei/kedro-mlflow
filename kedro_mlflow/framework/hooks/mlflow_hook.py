@@ -206,13 +206,22 @@ class MlflowHook:
                     "node_names": Optional[list[str]],
                     "from_inputs": Optional[list[str]],
                     "load_versions": Optional[list[str]],
+                    "pipeline_name": str,  # deprecated, use pipeline_names
                     "pipeline_names": Optional[list[str]],
                     "extra_params": Optional[dict[str, Any]],
                 }
             pipeline: The ``Pipeline`` that will be run.
             catalog: The ``DataCatalog`` to be used during the run.
         """
-        pipeline_names = run_params.get("pipeline_names") or ["__default__"]
+        # Handle backward compatibility: pipeline_name (str) or pipeline_names (list[str])
+
+        pipeline_names = (
+            run_params.get("pipeline_name")
+            or run_params.get("pipeline_names")
+            or ["__default__"]
+        )
+        if isinstance(pipeline_names, str):
+            pipeline_names = [pipeline_names]
 
         # Convert pipeline_names list to string with "+" separator for run name
         pipeline_name_str = "+".join(pipeline_names)
@@ -400,6 +409,7 @@ class MlflowHook:
                     "node_names": Optional[list[str]],
                     "from_inputs": Optional[list[str]],
                     "load_versions": Optional[list[str]],
+                    "pipeline_name": str,  # deprecated, use pipeline_names
                     "pipeline_names": Optional[list[str]],
                     "extra_params": Optional[dict[str, Any]],
                 }
@@ -482,6 +492,7 @@ class MlflowHook:
                      "node_names": Optional[list[str]],
                      "from_inputs": Optional[list[str]],
                      "load_versions": Optional[list[str]],
+                     "pipeline_name": str,  # deprecated, use pipeline_names
                      "pipeline_names": Optional[list[str]],
                      "extra_params": Optional[dict[str, Any]]
                    }

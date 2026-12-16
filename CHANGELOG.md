@@ -23,7 +23,6 @@
 -   :recycle: The activation of the mlflow logging of the ``kedro-mlflow`` datasets is shared in a single mixin instead of being copied in 4 classes, and the datasets whose logging is switched off when the tracking is disabled are detected with ``isinstance`` instead of a class name starting with ``Mlflow`` ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 -   :arrow_up: Python 3.10, which reached its end of life in October 2026, is no longer supported. Python 3.13 and 3.14 are now tested, and the ``DeprecationWarning`` of ``PurePath.as_uri`` raised with python 3.14 when the tracking uri is an absolute path is removed ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 -   :heavy_plus_sign: ``jinja2``, used by ``kedro mlflow init`` to render ``mlflow.yml``, is declared as a dependency of ``kedro-mlflow``: it was imported but only installed as a dependency of ``kedro`` (through ``cookiecutter``) and ``mlflow`` (through ``Flask``), so the command could break if one of them dropped it ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
--   :arrow_up: ``kedro-mlflow`` requires ``kedro>=1.2.0`` (instead of ``kedro>=1.0.0``): it reads the pipelines of the run from the ``pipeline_names`` run parameter introduced in ``kedro==1.2.0``, and no longer from the ``pipeline_name`` parameter of older versions. Users of ``kedro<1.2.0`` must upgrade ``kedro`` ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 
 ### Removed
 

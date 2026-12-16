@@ -24,6 +24,10 @@
 -   :arrow_up: Python 3.10, which reached its end of life in October 2026, is no longer supported. Python 3.13 and 3.14 are now tested, and the ``DeprecationWarning`` of ``PurePath.as_uri`` raised with python 3.14 when the tracking uri is an absolute path is removed ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 -   :heavy_plus_sign: ``jinja2``, used by ``kedro mlflow init`` to render ``mlflow.yml``, is declared as a dependency of ``kedro-mlflow``: it was imported but only installed as a dependency of ``kedro`` (through ``cookiecutter``) and ``mlflow`` (through ``Flask``), so the command could break if one of them dropped it ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 
+### Deprecated
+
+-   :wastebasket: Loading a model from the registry by stage with ``MlflowModelRegistryDataset(stage_or_version=<stage>)`` raises a ``FutureWarning``: model registry stages are deprecated by mlflow since 2.9.0 and will be removed in a future major release of mlflow, but loading by stage emits no warning in mlflow itself. Use ``alias`` instead. Versions and ``latest`` are not affected ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
+
 ### Removed
 
 -   :boom: The ``parameters_saving_folder`` argument of ``KedroPipelineModel.extract_pipeline_artifacts`` is removed, since parameters are no longer logged as artifacts. Remove it from your calls. Models logged with previous versions can still be loaded ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))

@@ -1,3 +1,4 @@
+import warnings
 from logging import Logger, getLogger
 from typing import Any, Optional, Union
 
@@ -30,8 +31,11 @@ class MlflowModelRegistryDataset(MlflowAbstractModelDataSet):
 
         Args:
             model_name (str): The name of the registered model is the mlflow registry
-            stage_or_version (str): A valid stage (either "staging" or "production") or version number for the registred model.
-                Default to "latest" which fetch the last version and the higher "stage" available.
+            stage_or_version (str): A version number for the registered model, or "latest"
+                (the default if no alias is provided) to fetch its last version.
+                A stage (e.g. "staging" or "production") is still accepted, but stages
+                are deprecated by mlflow since 2.9.0: use ``alias`` instead.
+            alias (str): An alias of the registered model, e.g. "champion".
             flavor (str): Built-in or custom MLflow model flavor module.
                 Must be Python-importable.
             pyfunc_workflow (str, optional): Either `python_model` or `loader_module`.
@@ -61,6 +65,16 @@ class MlflowModelRegistryDataset(MlflowAbstractModelDataSet):
         if alias and stage_or_version:
             raise DatasetError(
                 f"You cannot specify 'alias' and 'stage_or_version' simultaneously ({alias=} and {stage_or_version=})"
+            )
+
+        if stage_or_version is not None and not _is_version(stage_or_version):
+            warnings.warn(
+                f"Loading a registered model by stage ({stage_or_version=}) is deprecated: "
+                "model registry stages are deprecated by mlflow since 2.9.0 and will be "
+                "removed in a future major release of mlflow. Use 'alias' instead, see "
+                "https://mlflow.org/docs/latest/model-registry.html#migrating-from-stages",
+                FutureWarning,
+                stacklevel=2,
             )
 
         self.model_name = model_name
@@ -117,3 +131,12 @@ class MlflowModelRegistryDataset(MlflowAbstractModelDataSet):
             pyfunc_workflow=self._pyfunc_workflow,
             # load_args=self._load_args,
         )
+
+
+def _is_version(stage_or_version: Union[str, int]) -> bool:
+    """A version number or "latest" (case insensitive, like mlflow), and not a stage."""
+    return (
+        isinstance(stage_or_version, int)
+        or stage_or_version.isdigit()
+        or stage_or_version.lower() == "latest"
+    )

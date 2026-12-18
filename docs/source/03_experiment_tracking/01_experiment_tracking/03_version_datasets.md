@@ -66,7 +66,7 @@ Like all Kedro ``AbstractDataset``, ``MlflowArtifactDataset`` is callable in the
 from kedro_mlflow.io.artifacts import MlflowArtifactDataset
 from kedro_datasets.pandas import CSVDataset
 
-csv_dataset = MlflowArtifactDataSet(
+csv_dataset = MlflowArtifactDataset(
     dataset={
         "type": CSVDataset,  # either a string "pandas.CSVDataset" or the class
         "filepath": r"/path/to/a/local/destination/file.csv",

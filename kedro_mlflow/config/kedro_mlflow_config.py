@@ -95,7 +95,7 @@ class RunOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class dictParamsOptions(BaseModel):
+class DictParamsOptions(BaseModel):
     flatten: StrictBool = False
     recursive: StrictBool = True
     sep: str = "."
@@ -104,7 +104,7 @@ class dictParamsOptions(BaseModel):
 
 
 class MlflowParamsOptions(BaseModel):
-    dict_params: dictParamsOptions = dictParamsOptions()
+    dict_params: DictParamsOptions = DictParamsOptions()
     long_params_strategy: Literal["fail", "truncate", "tag"] = "fail"
 
     model_config = ConfigDict(extra="forbid")

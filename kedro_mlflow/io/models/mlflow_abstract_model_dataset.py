@@ -9,7 +9,7 @@ from kedro.io.core import DatasetError
 from kedro_mlflow.io._logging_activation import LoggingActivationMixin
 
 
-class MlflowAbstractModelDataSet(LoggingActivationMixin, AbstractVersionedDataset):
+class MlflowAbstractModelDataset(LoggingActivationMixin, AbstractVersionedDataset):
     """
     Abstract mother class for model datasets.
     """
@@ -24,7 +24,7 @@ class MlflowAbstractModelDataSet(LoggingActivationMixin, AbstractVersionedDatase
         version: Version = None,
         metadata: Optional[dict[str, Any]] = None,
     ) -> None:
-        """Initialize the Kedro MlflowAbstractModelDataSet.
+        """Initialize the Kedro MlflowAbstractModelDataset.
 
         Parameters are passed from the Data Catalog.
 
@@ -75,7 +75,7 @@ class MlflowAbstractModelDataSet(LoggingActivationMixin, AbstractVersionedDatase
 
     # IMPORTANT:  _mlflow_model_module is a property to avoid STORING
     # the module as an attribute but rather store a string and load on the fly
-    # The goal is to make this DataSet deepcopiable for compatibility with
+    # The goal is to make this dataset deepcopiable for compatibility with
     # KedroPipelineModel, e.g we can't just do :
     # self._mlflow_model_module = self._import_module(self._flavor)
 

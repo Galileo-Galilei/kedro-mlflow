@@ -1,6 +1,6 @@
 """kedro-mlflow plugin constants"""
 
-__version__ = "2.0.3"
+__version__ = "3.0.0"
 
 import logging
 

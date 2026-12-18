@@ -4,6 +4,26 @@ This page explains how to migrate an existing kedro project to a more up to date
 
 ## Migration from 2.x to 3.x
 
+### ``KedroPipelineModel`` and ``pipeline_ml_factory``
+
+1. The artifacts and parameters of a ``KedroPipelineModel`` are loaded once and **shared** by all the predictions: they are no longer deep copied at each prediction, unless their ``copy_mode`` is ``deepcopy``. If a node of your inference pipeline modifies an artifact (e.g. a fitted model which is updated in place), give each prediction its own copy of this dataset:
+
+    ```python
+    pipeline_ml_factory(
+        training=training_pipeline,
+        inference=inference_pipeline,
+        kpm_kwargs={"copy_mode": {"model": "deepcopy"}},
+    )
+    ```
+
+    The ``loaded_catalog`` attribute of ``KedroPipelineModel`` is removed.
+
+2. ``kedro mlflow modelify --copy-mode`` defaults to ``assign`` instead of ``deepcopy``, like ``pipeline_ml_factory``. If your inference pipeline modifies an artifact, pass ``--copy-mode deepcopy`` to get the previous behaviour.
+
+3. Remove the ``parameters_saving_folder`` argument from your calls to ``KedroPipelineModel.extract_pipeline_artifacts``: parameters are now stored inside the model.
+
+Models logged with ``kedro-mlflow<3.0`` can still be loaded.
+
 ### Python version
 
 Upgrade python to ``python>=3.11``: python 3.10 is no longer supported.
@@ -27,26 +47,6 @@ This only impacts projects which use the default configuration (``mlflow_trackin
 Consider adding ``mlflow.db`` to your ``.gitignore``.
 
 If your ``mlflow.yml`` contains a relative sqlite uri (e.g. ``mlflow_tracking_uri: sqlite:///mlflow.db``), it is now resolved from the root of the project instead of the current working directory. If you launched ``kedro`` from another folder than the root of the project, move your database to the root of the project or use an absolute path.
-
-### ``KedroPipelineModel`` and ``pipeline_ml_factory``
-
-1. The artifacts and parameters of a ``KedroPipelineModel`` are loaded once and **shared** by all the predictions: they are no longer deep copied at each prediction, unless their ``copy_mode`` is ``deepcopy``. If a node of your inference pipeline modifies an artifact (e.g. a fitted model which is updated in place), give each prediction its own copy of this dataset:
-
-    ```python
-    pipeline_ml_factory(
-        training=training_pipeline,
-        inference=inference_pipeline,
-        kpm_kwargs={"copy_mode": {"model": "deepcopy"}},
-    )
-    ```
-
-    The ``loaded_catalog`` attribute of ``KedroPipelineModel`` is removed.
-
-2. ``kedro mlflow modelify --copy-mode`` defaults to ``assign`` instead of ``deepcopy``, like ``pipeline_ml_factory``. If your inference pipeline modifies an artifact, pass ``--copy-mode deepcopy`` to get the previous behaviour.
-
-3. Remove the ``parameters_saving_folder`` argument from your calls to ``KedroPipelineModel.extract_pipeline_artifacts``: parameters are now stored inside the model.
-
-Models logged with ``kedro-mlflow<3.0`` can still be loaded.
 
 ### Removed and renamed objects
 

@@ -195,3 +195,56 @@ def test_hook_does_not_start_new_system_metrics_monitor_in_nodes(
         )
         # the monitor is stopped with the run
         assert run_id not in monitors
+
+
+
+
+def test_before_node_run_does_not_push_active_run_stack(
+    kedro_project,
+    dummy_run_params,
+    dummy_pipeline,
+    dummy_catalog,
+    dummy_node,
+):
+    """Regression for #713: calling before_node_run multiple times must not
+    increase the active-run stack depth when the run is already active.
+
+    With nested=True, mlflow.start_run(run_id=same) on an already-active run
+    pushes it again instead of being a no-op, so after_pipeline_run's single
+    end_run() left the stack non-empty.
+    """
+    bootstrap_project(kedro_project)
+    with KedroSession.create(project_path=kedro_project) as session:
+        context = session.load_context()
+        hook = MlflowHook()
+        hook.after_context_created(context)
+        hook.before_pipeline_run(
+            run_params=dummy_run_params,
+            pipeline=dummy_pipeline,
+            catalog=dummy_catalog,
+        )
+
+        assert mlflow.active_run() is not None
+        initial_depth = len(mlflow.tracking.fluent._active_run_stack.get())
+
+        # Simulate three nodes
+        for _ in range(3):
+            hook.before_node_run(
+                node=dummy_node,
+                catalog=dummy_catalog,
+                inputs={"params:param1": 1, "foo": None, "parameters": {}},
+                is_async=False,
+            )
+
+        depth_after_nodes = len(mlflow.tracking.fluent._active_run_stack.get())
+        assert depth_after_nodes == initial_depth, (
+            f"Active-run stack grew from {initial_depth} to {depth_after_nodes}"
+        )
+
+        hook.after_pipeline_run(
+            run_params=dummy_run_params,
+            pipeline=dummy_pipeline,
+            catalog=dummy_catalog,
+        )
+
+    assert mlflow.active_run() is None

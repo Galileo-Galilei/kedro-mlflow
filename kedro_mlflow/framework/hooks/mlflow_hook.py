@@ -314,21 +314,32 @@ class MlflowHook:
             # https://github.com/Galileo-Galilei/kedro-mlflow/issues/624
 
             # If self.run_id is None, this means that the no run was ever started, i.e. that we have deactivated mlflow for this pipeline
-            try:
-                mlflow.start_run(
-                    run_id=self.run_id,
-                    nested=self.mlflow_config.tracking.run.nested,
-                    log_system_metrics=False,
-                )
+            # Only start/resume the run if it is not already the active one.
+            # With nested=True, mlflow.start_run on an already-active run of the same id
+            # pushes it again onto the active-run stack without raising, so the stack
+            # grows with every node and a single end_run() in after_pipeline_run
+            # does not clear it (see #713).
+            active = mlflow.active_run()
+            if active is None or active.info.run_id != self.run_id:
+                try:
+                    mlflow.start_run(
+                        run_id=self.run_id,
+                        nested=self.mlflow_config.tracking.run.nested,
+                        log_system_metrics=False,
+                    )
+                    self._logger.debug(
+                        f"Restarting mlflow run '{mlflow.active_run().info.run_name}' - '{self.run_id}' at node level for multi-threading"
+                    )
+                except Exception as err:  # pragma: no cover
+                    if f"Run with UUID {self.run_id} is already active" in str(err):
+                        # This means that the run was started before in the same thread, likely at the beginning of another node
+                        pass
+                    else:
+                        raise err
+            else:
                 self._logger.debug(
-                    f"Restarting mlflow run '{mlflow.active_run().info.run_name}' - '{self.run_id}' at node level for multi-threading"
+                    f"Mlflow run '{active.info.run_name}' - '{self.run_id}' is already active; skipping restart"
                 )
-            except Exception as err:  # pragma: no cover
-                if f"Run with UUID {self.run_id} is already active" in str(err):
-                    # This means that the run was started before in the same thread, likely at the beginning of another node
-                    pass
-                else:
-                    raise err
 
         # only parameters will be logged. Artifacts must be declared manually in the catalog
         if self._is_mlflow_enabled:

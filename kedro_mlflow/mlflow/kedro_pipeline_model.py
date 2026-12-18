@@ -1,4 +1,6 @@
 import logging
+import threading
+from contextlib import AbstractContextManager, nullcontext
 from copy import deepcopy
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -40,6 +42,7 @@ class KedroPipelineModel(PythonModel):
         input_name: str,
         runner: Optional[AbstractRunner] = None,
         copy_mode: Optional[Union[dict[str, str], str]] = "assign",
+        max_concurrency: Optional[int] = None,
     ):
         """A mlflow ``PythonModel`` which runs a kedro ``Pipeline`` for prediction.
 
@@ -68,6 +71,13 @@ class KedroPipelineModel(PythonModel):
                 - a dictionary with (dataset name, copy_mode) key/values
                 pairs. The associated mode must be a valid kedro mode
                 ("deepcopy", "copy" and "assign") for each. Defaults to None.
+
+            max_concurrency (Optional[int]): The maximum number of predictions
+            which run at the same time, e.g. in a multi-threaded web server.
+            The other ones wait for their turn. Use 1 when the inference pipeline
+            is not thread-safe. Defaults to None (no limit). It can be overridden
+            when the model is loaded, with the "max_concurrency" key of the
+            mlflow ``model_config``.
         """
 
         self.pipeline = (
@@ -86,7 +96,9 @@ class KedroPipelineModel(PythonModel):
         self.runner = runner or SequentialRunner()
         self.copy_mode = copy_mode or {}
         # copy mode has been converted because it is a property
+        self.max_concurrency = _validate_max_concurrency(max_concurrency)
         self._preloaded_datasets = {}
+        self._concurrency_limiter = nullcontext()
 
     @property
     def _logger(self) -> logging.Logger:
@@ -102,6 +114,7 @@ class KedroPipelineModel(PythonModel):
         initial_catalog = state.pop("initial_catalog")
         # runtime state, filled in ``load_context``
         state.pop("_preloaded_datasets", None)
+        state.pop("_concurrency_limiter", None)
         state.pop("loaded_catalog", None)  # models logged with kedro-mlflow<2.1.0
         state.pop("_logged_with_versions", None)
         dataset_configs = state.pop("_dataset_configs", {})
@@ -140,6 +153,10 @@ class KedroPipelineModel(PythonModel):
     def __setstate__(self, state: dict) -> None:
         state = dict(state)
         format_version = state.pop("kedro_mlflow_format_version", None)
+        # runtime state, created again in ``load_context``
+        self._concurrency_limiter = nullcontext()
+        # models logged before this option existed have no limit
+        state.setdefault("max_concurrency", None)
 
         if format_version is None:
             # Models logged with kedro-mlflow<2.1.0 pickled the kedro ``DataCatalog``
@@ -329,6 +346,15 @@ class KedroPipelineModel(PythonModel):
 
         self._preloaded_datasets = preloaded_datasets
 
+        # the "max_concurrency" key of the mlflow ``model_config`` overrides the value
+        # given when the model was logged, e.g. with
+        # ``mlflow.pyfunc.load_model(model_uri, model_config={"max_concurrency": 1})``
+        model_config = context.model_config or {}
+        max_concurrency = _validate_max_concurrency(
+            model_config.get("max_concurrency", self.max_concurrency)
+        )
+        self._concurrency_limiter = _create_concurrency_limiter(max_concurrency)
+
     def predict(self, context, model_input, params=None):
         # we create an empty hook manager but do NOT register hooks
         # because we want this model be executable outside of a kedro project
@@ -359,17 +385,20 @@ class KedroPipelineModel(PythonModel):
         hook_manager = _create_hook_manager()
         # _register_hooks(hook_manager, predict_params.hooks)
 
-        runtime_catalog = self._build_runtime_catalog(model_input, params)
+        # the whole prediction waits for its turn when the number of concurrent
+        # predictions is limited (``max_concurrency``)
+        with self._concurrency_limiter:
+            runtime_catalog = self._build_runtime_catalog(model_input, params)
 
-        run_output = runner.run(
-            pipeline=self.pipeline,
-            catalog=runtime_catalog,
-            hook_manager=hook_manager,
-        )
+            run_output = runner.run(
+                pipeline=self.pipeline,
+                catalog=runtime_catalog,
+                hook_manager=hook_manager,
+            )
 
-        # unpack the result to avoid messing the json
-        # file with the name of the Kedro dataset
-        unpacked_output = run_output[self.output_name].load()
+            # unpack the result to avoid messing the json
+            # file with the name of the Kedro dataset
+            unpacked_output = run_output[self.output_name].load()
 
         return unpacked_output
 
@@ -411,6 +440,27 @@ class KedroPipelineModel(PythonModel):
 # Increase it when this layout changes, and handle the migration in ``__setstate__``.
 # Models logged with kedro-mlflow<2.1.0 have no version (raw pickled ``DataCatalog``).
 KEDRO_MLFLOW_FORMAT_VERSION = 1
+
+
+def _validate_max_concurrency(max_concurrency: Any) -> Optional[int]:
+    if max_concurrency is None or (
+        isinstance(max_concurrency, int)
+        and not isinstance(max_concurrency, bool)
+        and max_concurrency >= 1
+    ):
+        return max_concurrency
+    raise KedroPipelineModelError(
+        "'max_concurrency' must be None (no limit) or a positive integer, "
+        f"got '{max_concurrency}'."
+    )
+
+
+def _create_concurrency_limiter(
+    max_concurrency: Optional[int],
+) -> AbstractContextManager:
+    if max_concurrency is None:
+        return nullcontext()
+    return threading.BoundedSemaphore(max_concurrency)
 
 
 def _get_package_version(package: str) -> Optional[str]:

@@ -400,6 +400,73 @@ def test_mlflow_hook_save_pipeline_ml_with_copy_mode(
         assert loaded_model._model_impl.python_model.copy_mode == expected
 
 
+@pytest.mark.parametrize(
+    "kpm_kwargs,model_config,expected",
+    [
+        # always logged, so that it can be overridden when the model is loaded
+        ({}, None, {"max_concurrency": None}),
+        ({"max_concurrency": 1}, None, {"max_concurrency": 1}),
+        # the model_config of the user is kept
+        ({}, {"temperature": 0}, {"max_concurrency": None, "temperature": 0}),
+        ({"max_concurrency": 1}, {"max_concurrency": 2}, {"max_concurrency": 2}),
+    ],
+)
+def test_mlflow_hook_save_pipeline_ml_with_max_concurrency(
+    kedro_project_with_mlflow_conf,
+    dummy_pipeline_ml,
+    dummy_catalog,
+    dummy_run_params,
+    kpm_kwargs,
+    model_config,
+    expected,
+):
+    bootstrap_project(kedro_project_with_mlflow_conf)
+    with KedroSession.create(project_path=kedro_project_with_mlflow_conf) as session:
+        context = session.load_context()
+        mlflow_hook = MlflowHook()
+        runner = SequentialRunner()
+        mlflow_hook.after_context_created(context)
+        mlflow_hook.after_catalog_created(
+            catalog=dummy_catalog,
+            conf_catalog={},
+            conf_creds={},
+            parameters={},
+            save_version="",
+            load_versions="",
+        )
+
+        log_model_kwargs = {
+            "name": dummy_pipeline_ml.log_model_kwargs["name"],
+            "conda_env": {"python": "3.10.0", "dependencies": ["kedro==0.18.11"]},
+        }
+        if model_config is not None:
+            log_model_kwargs["model_config"] = model_config
+        pipeline_to_run = pipeline_ml_factory(
+            training=dummy_pipeline_ml.training,
+            inference=dummy_pipeline_ml.inference,
+            input_name=dummy_pipeline_ml.input_name,
+            log_model_kwargs=log_model_kwargs,
+            kpm_kwargs=kpm_kwargs,
+        )
+        mlflow_hook.before_pipeline_run(
+            run_params=dummy_run_params, pipeline=pipeline_to_run, catalog=dummy_catalog
+        )
+        run_id = mlflow.active_run().info.run_id
+        hook_manager = _create_hook_manager()
+        _register_hooks(hook_manager, (mlflow_hook,))
+        runner.run(pipeline_to_run, dummy_catalog, hook_manager)
+        mlflow_hook.after_pipeline_run(
+            run_params=dummy_run_params, pipeline=pipeline_to_run, catalog=dummy_catalog
+        )
+
+        mlflow.set_tracking_uri(
+            "sqlite:///" + (kedro_project_with_mlflow_conf / "mlflow.db").as_posix()
+        )
+        loaded_model = mlflow.pyfunc.load_model(model_uri=f"runs:/{run_id}/model")
+
+        assert loaded_model.model_config == expected
+
+
 def test_mlflow_hook_save_pipeline_ml_with_default_copy_mode_assign(
     kedro_project_with_mlflow_conf,
     dummy_pipeline_ml,

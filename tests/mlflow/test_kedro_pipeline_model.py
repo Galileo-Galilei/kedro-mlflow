@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 import logging
 import pickle
 import threading
+import time
 import tracemalloc
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -731,8 +732,10 @@ def _legacy_loaded_catalog(kedro_pipeline_model):
 
 def _legacy_state(kedro_pipeline_model):
     state = kedro_pipeline_model.__dict__.copy()
-    # this attribute did not exist in kedro-mlflow<2.1.0
+    # these attributes did not exist in kedro-mlflow<2.1.0
     state.pop("_preloaded_datasets", None)
+    state.pop("max_concurrency", None)
+    state.pop("_concurrency_limiter", None)
     state.setdefault("loaded_catalog", _legacy_loaded_catalog(kedro_pipeline_model))
     return state
 
@@ -1403,13 +1406,18 @@ def test_check_inference_datasets_never_fails_on_unexpected_errors(
 # https://github.com/Galileo-Galilei/kedro-mlflow/issues/753
 
 
-def _loaded_kedro_pipeline_model(pipeline, catalog, input_name, **kwargs):
+def _loaded_kedro_pipeline_model(
+    pipeline, catalog, input_name, model_config=None, **kwargs
+):
     # what mlflow does when it loads the model, without logging it
     kedro_pipeline_model = KedroPipelineModel(
         pipeline=pipeline, catalog=catalog, input_name=input_name, **kwargs
     )
     kedro_pipeline_model.load_context(
-        SimpleNamespace(artifacts=kedro_pipeline_model.extract_pipeline_artifacts())
+        SimpleNamespace(
+            artifacts=kedro_pipeline_model.extract_pipeline_artifacts(),
+            model_config=model_config,
+        )
     )
     return kedro_pipeline_model
 
@@ -1619,3 +1627,123 @@ def test_kedro_pipeline_model_warns_when_artifacts_are_deep_copied(
     assert warned is warns
     if warns:
         assert "kpm_kwargs={'copy_mode': 'assign'}" in caplog.text
+
+
+# Option to limit the number of concurrent predictions, e.g. for an inference
+# pipeline which is not thread-safe, see
+# https://github.com/Galileo-Galilei/kedro-mlflow/issues/753
+
+
+def timed_prediction(data):
+    start = time.perf_counter()
+    time.sleep(0.05)
+    return pd.DataFrame({"start": [start], "end": [time.perf_counter()]})
+
+
+@pytest.fixture
+def timed_pipeline():
+    return Pipeline([node(timed_prediction, inputs="data", outputs="output")])
+
+
+def _max_concurrent_predictions(predict, nb_predictions=16):
+    def run(i):
+        return predict(pd.DataFrame({"a": [i]}))
+
+    with ThreadPoolExecutor(nb_predictions) as executor:
+        predictions = pd.concat(executor.map(run, range(nb_predictions)))
+
+    events = sorted(
+        [(end, -1) for end in predictions["end"]]
+        + [(start, 1) for start in predictions["start"]]
+    )
+    running, max_running = 0, 0
+    for _, change in events:
+        running += change
+        max_running = max(max_running, running)
+    return max_running
+
+
+@pytest.mark.parametrize("max_concurrency", [1, 3])
+def test_kedro_pipeline_model_max_concurrency(timed_pipeline, max_concurrency):
+    kedro_pipeline_model = _loaded_kedro_pipeline_model(
+        timed_pipeline,
+        DataCatalog({"data": MemoryDataset()}),
+        input_name="data",
+        max_concurrency=max_concurrency,
+    )
+
+    max_running = _max_concurrent_predictions(
+        lambda data: kedro_pipeline_model.predict(context=None, model_input=data)
+    )
+    assert 1 <= max_running <= max_concurrency
+
+
+@pytest.mark.parametrize(
+    "logged_max_concurrency,logged_model_config,loaded_model_config",
+    [
+        # the value given to the model is saved with it
+        (1, None, None),
+        # the value of the mlflow model_config overrides it when the model is loaded
+        (None, {"max_concurrency": None}, {"max_concurrency": 1}),
+    ],
+)
+def test_kedro_pipeline_model_max_concurrency_save_and_load(
+    tmp_path,
+    timed_pipeline,
+    logged_max_concurrency,
+    logged_model_config,
+    loaded_model_config,
+):
+    kedro_pipeline_model = KedroPipelineModel(
+        pipeline=timed_pipeline,
+        catalog=DataCatalog({"data": MemoryDataset()}),
+        input_name="data",
+        max_concurrency=logged_max_concurrency,
+    )
+    mlflow.pyfunc.save_model(
+        tmp_path / "model",
+        python_model=kedro_pipeline_model,
+        artifacts=kedro_pipeline_model.extract_pipeline_artifacts(),
+        model_config=logged_model_config,
+    )
+    loaded_model = mlflow.pyfunc.load_model(
+        tmp_path / "model", model_config=loaded_model_config
+    )
+
+    assert _max_concurrent_predictions(loaded_model.predict) == 1
+
+
+def test_kedro_pipeline_model_with_max_concurrency_can_be_logged_again(
+    tmp_path, timed_pipeline
+):
+    # e.g. a model loaded from the registry, then logged in another experiment
+    loaded_model = _loaded_kedro_pipeline_model(
+        timed_pipeline,
+        DataCatalog({"data": MemoryDataset()}),
+        input_name="data",
+        max_concurrency=1,
+    )
+    mlflow.pyfunc.save_model(tmp_path / "model", python_model=loaded_model)
+
+    reloaded_model = mlflow.pyfunc.load_model(tmp_path / "model")
+    assert _max_concurrent_predictions(reloaded_model.predict) == 1
+
+
+@pytest.mark.parametrize(
+    "max_concurrency,model_config",
+    [
+        (0, None),
+        (None, {"max_concurrency": "1"}),
+    ],
+)
+def test_kedro_pipeline_model_invalid_max_concurrency(
+    timed_pipeline, max_concurrency, model_config
+):
+    with pytest.raises(KedroPipelineModelError, match="'max_concurrency' must be None"):
+        _loaded_kedro_pipeline_model(
+            timed_pipeline,
+            DataCatalog({"data": MemoryDataset()}),
+            input_name="data",
+            max_concurrency=max_concurrency,
+            model_config=model_config,
+        )

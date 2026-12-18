@@ -170,7 +170,32 @@ pipeline_ml_factory(
 The objects you use in your inference pipeline (your node functions, your model) must be thread-safe to be shared by several threads:
 - ``scikit-learn`` predictions and ``torch`` forward passes in ``eval`` mode are safe;
 - ``keras`` compiles the model during the first predictions;
-- an ``ultralytics`` YOLO model serialises its own ``predict`` calls with a lock, but tracking, ``set_classes`` and prompts are not thread-safe (see [their guide](https://docs.ultralytics.com/guides/yolo-thread-safe-inference)): use the ``deepcopy`` copy mode for such a model.
+- an ``ultralytics`` YOLO model serialises its own ``predict`` calls with a lock, but tracking, ``set_classes`` and prompts are not thread-safe (see [their guide](https://docs.ultralytics.com/guides/yolo-thread-safe-inference)): use the ``deepcopy`` copy mode or ``max_concurrency=1`` (see below) for such a model.
+```
+
+If your inference pipeline is not thread-safe, or to bound the memory used by deep copied artifacts, limit the number of predictions which run at the same time with ``max_concurrency``. The other predictions wait for their turn, and the artifacts stay in memory once:
+
+```python
+pipeline_ml_factory(
+    training=...,
+    inference=...,
+    input_name="instances",
+    kpm_kwargs={"max_concurrency": 1},  # one prediction at a time
+)
+```
+
+The value is logged in the mlflow ``model_config`` of the model (``None``, i.e. no limit, by default), so you can change it when you load the model, without logging it again:
+
+```python
+model = mlflow.pyfunc.load_model(model_uri, model_config={"max_concurrency": 1})
+```
+
+With ``mlflow models serve``, which has no option for it, use mlflow's ``MLFLOW_PYFUNC_INFERENCE_CONFIG='{"max_concurrency": 1}'`` environment variable.
+
+```{note}
+- The effect on the throughput depends on your libraries. A model which holds the Python GIL during its predictions (e.g. ``scikit-learn`` models) is often faster with ``max_concurrency=1``, since the threads no longer compete for the GIL. Libraries which release the GIL and predict in parallel (e.g. ``torch``, ``tensorflow``) are slower.
+- The whole prediction waits for its turn, with no timeout: a stuck prediction blocks the waiting ones.
+- mlflow only lets you override the keys present in the ``model_config`` when the model was logged. ``pipeline_ml_factory`` and ``kedro mlflow modelify`` always log ``max_concurrency``. Models logged with ``kedro-mlflow<2.1.0``, or with ``mlflow.pyfunc.log_model`` without ``model_config``, ignore the override (mlflow logs a warning): log them again, with ``model_config={"max_concurrency": None}``.
 ```
 
 ```{tip}

@@ -5,6 +5,7 @@
 ### Added
 
 -   :sparkles: With ``pipeline_ml_factory``, the inputs of the inference pipeline are checked at the start of ``kedro run``, before the training, instead of when the model is logged at the end of the run: a ``KedroPipelineModelError`` is raised if one of them is not persisted, and a warning is raised if one of them will be pickled in the model or loses its credentials ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
+-   :sparkles: ``KedroPipelineModel`` accepts a ``max_concurrency`` argument (e.g. ``pipeline_ml_factory(..., kpm_kwargs={"max_concurrency": 1})``) to limit the number of predictions which run at the same time in a multi-threaded server: the other predictions wait for their turn. It makes an inference pipeline which is not thread-safe safe to serve while its artifacts stay in memory once, and bounds the memory used by deep copied artifacts. The value is logged in the mlflow ``model_config`` of the model, so it can be changed when the model is loaded without logging it again, with ``mlflow.pyfunc.load_model(model_uri, model_config={"max_concurrency": 1})`` or the ``MLFLOW_PYFUNC_INFERENCE_CONFIG`` environment variable for ``mlflow models serve`` ([#753](https://github.com/Galileo-Galilei/kedro-mlflow/issues/753))
 
 ### Changed
 

@@ -5,13 +5,13 @@ The current workflow is the following:
 1. Open an issue to describe your feature request or your bug fix with a detailed explanation of what you want to achieve.
 2. Fork the repo
 3. Develop locally:
-    - Install the precommit file (`pip install pre-commit`, then `pre-commit install`)
+    - Install the git hooks with [prek](https://github.com/j178/prek) (`pip install prek`, then `prek install`)
     - Create a branch based on the master branch (``git checkout -b <prefix-branchname> master``)
     - Create a conda environment (conda create -n <your-env-name> python==3.13)
     - Activate this environment (`conda activate <your-env-name>`)
     - Install the extra dependencies for tests (`pip install kedro-mlflow[dev,test]`)
     - Apply your changes
-    - Run pre-commit (black linting, flake8 errors, isort with ``pre-commit run``)
+    - Run the hooks (ruff linting and formatting, docs snippets formatting, yaml and whitespace checks) with ``prek run --all-files``. The CI runs the same hooks.
 4. Submit your changes:
     - Ensure test coverage is still 100%
     - Update documentation accordingly

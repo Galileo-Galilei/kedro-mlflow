@@ -197,8 +197,6 @@ def test_hook_does_not_start_new_system_metrics_monitor_in_nodes(
         assert run_id not in monitors
 
 
-
-
 def test_before_node_run_does_not_push_active_run_stack(
     kedro_project,
     dummy_run_params,

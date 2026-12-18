@@ -37,14 +37,10 @@ jobs:
       run: |
         uv venv
         uv pip install .[test]
-    - name: Check code formatting with ruff
+    - name: Lint with the hooks of .pre-commit-config.yaml
       if: inputs.os == 'ubuntu-latest' && inputs.python-version == '3.11' # linting should occur only once in the loop
       run: |
-        uv run ruff format . --check
-    - name: Check import order and syntax with ruff
-      if: inputs.os == 'ubuntu-latest' && inputs.python-version == '3.11' # linting should occur only once in the loop
-      run: |
-        uv run ruff check .
+        uvx --from "prek>=0.6.1,<1.0.0" prek run --all-files --show-diff-on-failure
     - name: Test with pytest and generate coverage report
       run: |
         uv run pytest -x --cov=./ --cov-report=xml -n auto

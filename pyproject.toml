@@ -55,7 +55,6 @@ test = [
     "pytest-mock>=3.1.0, <4.0.0",
     "psutil>=5.0.0, <8.0.0",  # needed by mlflow to test system metrics logging
     "pytest-xdist>=3.0.0,<4.0.0",  # mess up the test readibility in the console but is much faster for the CI with "-n auto" option
-    "ruff>=0.5.0,<1.0.0",  # ensure consistency with pre-commit
     "scikit-learn>=0.23.0, <2.0.0",
     "kedro-datasets[pandas.CSVDataSet]>=8.0.0",
 ]
@@ -70,7 +69,7 @@ doc = [
     "pydata-sphinx-theme>=0.16.0,<0.20.0",
 ]
 dev = [
-    "pre-commit>=2.0.0,<5.0.0",
+    "prek>=0.6.1,<1.0.0",  # runs the hooks of .pre-commit-config.yaml, also in the CI
     "ipykernel",
 ]
 

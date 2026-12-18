@@ -8,7 +8,7 @@ This major release makes models logged with ``pipeline_ml_factory`` much lighter
 
 See the [migration guide](https://kedro-mlflow.readthedocs.io/en/latest/source/06_migration_guide/migration_guide_kedro_mlflow.html) to upgrade your project.
 
--   :boom: ``KedroPipelineModel`` artifacts are shared by all predictions instead of being copied at each one: if your inference pipeline modifies an artifact, set its ``copy_mode`` to ``deepcopy``. The ``loaded_catalog`` attribute is removed ([#753](https://github.com/Galileo-Galilei/kedro-mlflow/issues/753))
+-   :boom: The artifacts of a ``KedroPipelineModel`` (e.g. your fitted model) are loaded once and shared by all predictions instead of being copied at each one, which is what makes serving much lighter (see below). If a node of your inference pipeline modifies an artifact in place, give each prediction its own copy with ``pipeline_ml_factory(..., kpm_kwargs={"copy_mode": {"model": "deepcopy"}})``: a warning reminds you when the model is loaded that this copy is costly. The ``loaded_catalog`` attribute is removed ([#753](https://github.com/Galileo-Galilei/kedro-mlflow/issues/753))
 -   :boom: ``kedro mlflow modelify --copy-mode`` defaults to ``assign``, like ``pipeline_ml_factory`` ([#753](https://github.com/Galileo-Galilei/kedro-mlflow/issues/753))
 -   :boom: The default tracking store is a sqlite database ``<project_path>/mlflow.db`` instead of the ``mlruns`` file store, which ``mlflow>=3.13`` refuses. Artifacts stay in ``mlruns``, and existing runs must be migrated ([#696](https://github.com/Galileo-Galilei/kedro-mlflow/issues/696))
 -   :boom: Relative sqlite uris in ``mlflow.yml`` are resolved from the project root instead of the current working directory ([#696](https://github.com/Galileo-Galilei/kedro-mlflow/issues/696))
@@ -18,13 +18,13 @@ See the [migration guide](https://kedro-mlflow.readthedocs.io/en/latest/source/0
 
 ### Added
 
--   :sparkles: ``KedroPipelineModel`` accepts ``max_concurrency`` to serve a pipeline which is not thread-safe, and it can be changed when loading the model ([#753](https://github.com/Galileo-Galilei/kedro-mlflow/issues/753))
+-   :sparkles: ``KedroPipelineModel`` accepts a ``max_concurrency`` argument (e.g. ``pipeline_ml_factory(..., kpm_kwargs={"max_concurrency": 1})``) which limits the number of simultaneous predictions, to serve safely an inference pipeline which is not thread-safe without copying its artifacts. It can be changed when the model is loaded, without logging it again: ``mlflow.pyfunc.load_model(model_uri, model_config={"max_concurrency": 1})``, or the ``MLFLOW_PYFUNC_INFERENCE_CONFIG`` environment variable for ``mlflow models serve`` ([#753](https://github.com/Galileo-Galilei/kedro-mlflow/issues/753))
 -   :sparkles: ``pipeline_ml_factory`` checks the inference pipeline inputs before training instead of failing at the end of the run ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
 
 ### Changed
 
--   :zap: ``KedroPipelineModel`` uses far less memory and answers faster in multi-threaded servers like FastAPI (9.1 GB to 500 MB, 3x throughput in our benchmark) ([#753](https://github.com/Galileo-Galilei/kedro-mlflow/issues/753))
--   :sparkles: Models logged with ``pipeline_ml_factory`` no longer pickle their ``DataCatalog`` and can be loaded with newer ``kedro`` versions. Credentials are never stored in the model ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
+-   :zap: A ``KedroPipelineModel`` served in a multi-threaded server (e.g. a sync FastAPI endpoint, which runs up to 40 predictions at once) uses far less memory and answers faster: its memory no longer grows with the number of simultaneous predictions. With 40 simultaneous requests on a model with a 230 MB artifact, the peak memory drops from 9.1 GB to 500 MB and the throughput is multiplied by 3 ([#753](https://github.com/Galileo-Galilei/kedro-mlflow/issues/753))
+-   :sparkles: Models logged with ``pipeline_ml_factory`` no longer pickle their ``DataCatalog``: they store the configuration of each dataset and rebuild the catalog with the installed ``kedro`` version, so they can be loaded after a ``kedro`` upgrade without being retrained. A warning tells you when a dataset still has to be pickled, and credentials are never stored in the model ([#694](https://github.com/Galileo-Galilei/kedro-mlflow/issues/694))
 -   :zap: Faster runs with a remote tracking server: metrics, node parameters and experiments are logged with fewer requests ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708), [#693](https://github.com/Galileo-Galilei/kedro-mlflow/issues/693))
 -   :arrow_up: ``pydantic>=2.0`` and ``jinja2`` are declared as dependencies, and deprecation warnings at each session are removed ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))
 -   :recycle: Internal refactoring without user impact ([#708](https://github.com/Galileo-Galilei/kedro-mlflow/issues/708))

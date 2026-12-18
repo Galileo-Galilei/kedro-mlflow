@@ -397,12 +397,7 @@ def test_mlflow_hook_save_pipeline_ml_with_copy_mode(
 
         loaded_model = mlflow.pyfunc.load_model(model_uri=f"runs:/{run_id}/model")
 
-        actual_copy_mode = {
-            name: ds._copy_mode
-            for name, ds in loaded_model._model_impl.python_model.loaded_catalog.items()
-        }
-
-        assert actual_copy_mode == expected
+        assert loaded_model._model_impl.python_model.copy_mode == expected
 
 
 def test_mlflow_hook_save_pipeline_ml_with_default_copy_mode_assign(
@@ -456,11 +451,11 @@ def test_mlflow_hook_save_pipeline_ml_with_default_copy_mode_assign(
 
         loaded_model = mlflow.pyfunc.load_model(model_uri=f"runs:/{run_id}/model")
 
+        python_model = loaded_model._model_impl.python_model
+        assert all(mode == "assign" for mode in python_model.copy_mode.values())
         assert all(
-            [
-                ds._copy_mode == "assign"
-                for ds in loaded_model._model_impl.python_model.loaded_catalog.values()
-            ]
+            ds._copy_mode == "assign"
+            for ds in python_model._preloaded_datasets.values()
         )
 
 

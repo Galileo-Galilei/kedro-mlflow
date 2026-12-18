@@ -3,8 +3,12 @@ from tempfile import TemporaryDirectory
 
 import logging
 import pickle
+import threading
+import tracemalloc
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import PurePosixPath
+from types import SimpleNamespace
 
 import cloudpickle
 import kedro
@@ -364,12 +368,10 @@ def test_model_packaging_with_copy_mode(
 
     # second assertion: copy_mode works
 
-    actual_copy_mode = {
-        name: ds._copy_mode
-        for name, ds in loaded_model._model_impl.python_model.loaded_catalog.items()
-    }
-
-    assert actual_copy_mode == expected
+    python_model = loaded_model._model_impl.python_model
+    assert python_model.copy_mode == expected
+    # the preloaded artifacts use the copy mode of the model
+    assert python_model._preloaded_datasets["model"]._copy_mode == expected["model"]
 
 
 def test_kedro_pipeline_model_with_wrong_copy_mode_type(
@@ -717,14 +719,30 @@ def _make_catalog_stale(catalog):
             delattr(catalog, attr)
 
 
+def _legacy_loaded_catalog(kedro_pipeline_model):
+    # the runtime catalog that kedro-mlflow<2.1.0 pickled with the model
+    return DataCatalog(
+        {
+            name: MemoryDataset(copy_mode=copy_mode)
+            for name, copy_mode in kedro_pipeline_model.copy_mode.items()
+        }
+    )
+
+
+def _legacy_state(kedro_pipeline_model):
+    state = kedro_pipeline_model.__dict__.copy()
+    # this attribute did not exist in kedro-mlflow<2.1.0
+    state.pop("_preloaded_datasets", None)
+    state.setdefault("loaded_catalog", _legacy_loaded_catalog(kedro_pipeline_model))
+    return state
+
+
 @contextmanager
 def legacy_pickling():
     """Pickle KedroPipelineModel like kedro-mlflow<2.1.0 did, i.e. with its raw
     ``__dict__`` (including the kedro ``DataCatalog`` objects)."""
     with pytest.MonkeyPatch.context() as monkeypatch:
-        monkeypatch.setattr(
-            KedroPipelineModel, "__getstate__", lambda self: self.__dict__.copy()
-        )
+        monkeypatch.setattr(KedroPipelineModel, "__getstate__", _legacy_state)
         yield
 
 
@@ -765,6 +783,7 @@ def test_kedro_pipeline_model_load_legacy_model_pickled_with_older_kedro(
             artifacts[name] = param_path.as_uri()
 
     _make_catalog_stale(kedro_pipeline_model.initial_catalog)
+    kedro_pipeline_model.loaded_catalog = _legacy_loaded_catalog(kedro_pipeline_model)
     _make_catalog_stale(kedro_pipeline_model.loaded_catalog)
 
     model_path = (tmp_path / "model").as_posix()
@@ -802,9 +821,9 @@ def test_kedro_pipeline_model_legacy_unpickling_rebuilds_catalogs(
     for attr in vars(DataCatalog()):
         assert hasattr(unpickled_model.initial_catalog, attr)
     assert set(unpickled_model.initial_catalog.keys()) == {"raw_data", "model"}
-    assert set(unpickled_model.loaded_catalog.keys()) == set(
-        kedro_pipeline_model.loaded_catalog.keys()
-    )
+    # the legacy runtime catalog is dropped, the artifacts are loaded in load_context
+    assert "loaded_catalog" not in vars(unpickled_model)
+    assert unpickled_model._preloaded_datasets == {}
 
     # a legacy model can be pickled again with the new format
     repickled_model = cloudpickle.loads(cloudpickle.dumps(unpickled_model))
@@ -861,6 +880,7 @@ def test_kedro_pipeline_model_state_contains_no_catalog(
     assert not _contains_kedro_catalog(state)
     assert "initial_catalog" not in state
     assert "loaded_catalog" not in state
+    assert "_preloaded_datasets" not in state
     assert state["kedro_mlflow_format_version"] == KEDRO_MLFLOW_FORMAT_VERSION
     assert state["kedro_version"] == kedro.__version__
     assert state["kedro_datasets_version"] is not None
@@ -1377,3 +1397,225 @@ def test_check_inference_datasets_never_fails_on_unexpected_errors(
         input_name="data",
     )
     assert "Another unexpected error" in caplog.text
+
+
+# Predictions share the preloaded artifacts and are isolated from each other
+# https://github.com/Galileo-Galilei/kedro-mlflow/issues/753
+
+
+def _loaded_kedro_pipeline_model(pipeline, catalog, input_name, **kwargs):
+    # what mlflow does when it loads the model, without logging it
+    kedro_pipeline_model = KedroPipelineModel(
+        pipeline=pipeline, catalog=catalog, input_name=input_name, **kwargs
+    )
+    kedro_pipeline_model.load_context(
+        SimpleNamespace(artifacts=kedro_pipeline_model.extract_pipeline_artifacts())
+    )
+    return kedro_pipeline_model
+
+
+def add_threshold(data, threshold):
+    return data.assign(threshold=threshold)
+
+
+@pytest.fixture
+def model_with_runtime_param():
+    catalog = DataCatalog(
+        {"data": MemoryDataset(), "params:threshold": MemoryDataset(0.5)}
+    )
+    pipeline = Pipeline(
+        [node(add_threshold, inputs=["data", "params:threshold"], outputs="output")]
+    )
+    return _loaded_kedro_pipeline_model(pipeline, catalog, input_name="data")
+
+
+def test_kedro_pipeline_model_runtime_params_are_not_persisted(
+    model_with_runtime_param,
+):
+    data = pd.DataFrame({"a": [1]})
+    predictions = model_with_runtime_param.predict(
+        context=None, model_input=data, params={"threshold": 0.9}
+    )
+    assert predictions["threshold"].tolist() == [0.9]
+
+    # the next call without params uses the default value again
+    predictions = model_with_runtime_param.predict(context=None, model_input=data)
+    assert predictions["threshold"].tolist() == [0.5]
+    preloaded_datasets = model_with_runtime_param._preloaded_datasets
+    assert set(preloaded_datasets) == {"params:threshold"}
+    assert preloaded_datasets["params:threshold"].load() == 0.5  # noqa: PLR2004
+
+
+def test_kedro_pipeline_model_predict_does_not_mutate_params(
+    model_with_runtime_param,
+):
+    params = {"threshold": 0.9, "runner": "SequentialRunner"}
+    model_with_runtime_param.predict(
+        context=None, model_input=pd.DataFrame({"a": [1]}), params=params
+    )
+    assert params == {"threshold": 0.9, "runner": "SequentialRunner"}
+
+
+def test_kedro_pipeline_model_unknown_runtime_param(model_with_runtime_param):
+    with pytest.raises(
+        DatasetNotFoundError, match="'params:unknown' is not a parameter"
+    ):
+        model_with_runtime_param.predict(
+            context=None, model_input=pd.DataFrame({"a": [1]}), params={"unknown": 1}
+        )
+
+
+def test_kedro_pipeline_model_concurrent_predictions_are_isolated():
+    # e.g. a FastAPI app which runs sync endpoints in a pool of 40 threads:
+    # all the predictions wait for each other inside the pipeline, so they run
+    # at the same time with their own input, intermediate dataset and parameter
+    nb_predictions = 8
+    barrier = threading.Barrier(nb_predictions, timeout=10)
+
+    def wait_for_other_predictions(data):
+        barrier.wait()
+        return data
+
+    catalog = DataCatalog(
+        {"data": MemoryDataset(), "params:threshold": MemoryDataset(0.5)}
+    )
+    pipeline = Pipeline(
+        [
+            node(add_threshold, inputs=["data", "params:threshold"], outputs="inter"),
+            node(wait_for_other_predictions, inputs="inter", outputs="output"),
+        ]
+    )
+    kedro_pipeline_model = _loaded_kedro_pipeline_model(
+        pipeline, catalog, input_name="data"
+    )
+
+    def predict(i):
+        return kedro_pipeline_model.predict(
+            context=None,
+            model_input=pd.DataFrame({"a": [i]}),
+            params={"threshold": i / 10},
+        )
+
+    with ThreadPoolExecutor(nb_predictions) as executor:
+        predictions = list(executor.map(predict, range(nb_predictions)))
+
+    for i, prediction in enumerate(predictions):
+        assert prediction.to_dict("list") == {"a": [i], "threshold": [i / 10]}
+
+
+def return_model(model, data):
+    return model
+
+
+def append_to_model(model, data):
+    model.append(data)
+    return len(model)
+
+
+@pytest.fixture
+def catalog_with_list_model(tmp_path):
+    catalog = DataCatalog(
+        {
+            "data": MemoryDataset(),
+            "model": PickleDataset(filepath=(tmp_path / "model.pkl").as_posix()),
+        }
+    )
+    catalog.save("model", [0])
+    return catalog
+
+
+def test_kedro_pipeline_model_shares_artifacts_between_predictions(
+    catalog_with_list_model,
+):
+    models_seen_by_the_node = []
+
+    def record_model(model, data):
+        models_seen_by_the_node.append(model)
+        return data
+
+    kedro_pipeline_model = _loaded_kedro_pipeline_model(
+        Pipeline([node(record_model, inputs=["model", "data"], outputs="output")]),
+        catalog_with_list_model,
+        input_name="data",
+    )
+    kedro_pipeline_model.predict(context=None, model_input=1)
+    kedro_pipeline_model.predict(context=None, model_input=2)
+
+    preloaded_model = kedro_pipeline_model._preloaded_datasets["model"].load()
+    assert preloaded_model == [0]
+    assert all(model is preloaded_model for model in models_seen_by_the_node)
+
+
+@pytest.mark.parametrize(
+    "copy_mode,expected_lengths",
+    [
+        # the artifact is shared: a modification is visible to the next predictions
+        ("assign", [2, 3]),
+        # each prediction works on its own copy of the artifact
+        ("deepcopy", [2, 2]),
+    ],
+)
+def test_kedro_pipeline_model_artifact_modified_by_a_node(
+    catalog_with_list_model, copy_mode, expected_lengths
+):
+    kedro_pipeline_model = _loaded_kedro_pipeline_model(
+        Pipeline([node(append_to_model, inputs=["model", "data"], outputs="output")]),
+        catalog_with_list_model,
+        input_name="data",
+        copy_mode={"model": copy_mode},
+    )
+    lengths = [
+        kedro_pipeline_model.predict(context=None, model_input=i) for i in range(2)
+    ]
+    assert lengths == expected_lengths
+
+
+def first_weight(model, data):
+    return model[0] + data
+
+
+def test_kedro_pipeline_model_predict_does_not_copy_artifacts(tmp_path):
+    big_array = np.ones(50 * 2**20 // 8)  # 50 MB
+    catalog = DataCatalog(
+        {
+            "data": MemoryDataset(),
+            "model": PickleDataset(filepath=(tmp_path / "model.pkl").as_posix()),
+        }
+    )
+    catalog.save("model", big_array)
+    kedro_pipeline_model = _loaded_kedro_pipeline_model(
+        Pipeline([node(first_weight, inputs=["model", "data"], outputs="output")]),
+        catalog,
+        input_name="data",
+    )
+
+    tracemalloc.start()
+    try:
+        kedro_pipeline_model.predict(context=None, model_input=0)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    # a copy of the artifact would allocate 50 MB
+    assert peak < 5 * 2**20
+
+
+@pytest.mark.parametrize(
+    "copy_mode,warns",
+    [("assign", False), ("deepcopy", True), (None, True)],
+)
+def test_kedro_pipeline_model_warns_when_artifacts_are_deep_copied(
+    catalog_with_list_model, caplog, copy_mode, warns
+):
+    # with copy_mode=None, kedro infers "deepcopy" for a list
+    with caplog.at_level(logging.WARNING):
+        _loaded_kedro_pipeline_model(
+            Pipeline([node(return_model, inputs=["model", "data"], outputs="output")]),
+            catalog_with_list_model,
+            input_name="data",
+            copy_mode=copy_mode,
+        )
+    warned = "The artifact 'model' is deep copied each time" in caplog.text
+    assert warned is warns
+    if warns:
+        assert "kpm_kwargs={'copy_mode': 'assign'}" in caplog.text

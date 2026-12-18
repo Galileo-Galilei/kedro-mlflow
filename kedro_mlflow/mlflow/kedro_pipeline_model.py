@@ -13,7 +13,7 @@ from kedro.runner import AbstractRunner, SequentialRunner
 from kedro.utils import load_obj
 from mlflow.pyfunc import PythonModel
 
-from kedro_mlflow._compat import _create_hook_manager
+from kedro_mlflow._compat import _create_hook_manager, _infer_copy_mode
 from kedro_mlflow.io.artifacts import MlflowArtifactDataset
 from kedro_mlflow.pipeline.pipeline_ml import PipelineML
 
@@ -86,16 +86,7 @@ class KedroPipelineModel(PythonModel):
         self.runner = runner or SequentialRunner()
         self.copy_mode = copy_mode or {}
         # copy mode has been converted because it is a property
-        self.loaded_catalog = self._build_loaded_catalog()
-
-    def _build_loaded_catalog(self) -> DataCatalog:
-        # TODO: we need to use the runner's default dataset in case of multithreading
-        return DataCatalog(
-            datasets={
-                name: MemoryDataset(copy_mode=copy_mode)
-                for name, copy_mode in self.copy_mode.items()
-            }
-        )
+        self._preloaded_datasets = {}
 
     @property
     def _logger(self) -> logging.Logger:
@@ -109,7 +100,9 @@ class KedroPipelineModel(PythonModel):
         # See https://github.com/Galileo-Galilei/kedro-mlflow/issues/694
         state = self.__dict__.copy()
         initial_catalog = state.pop("initial_catalog")
-        state.pop("loaded_catalog", None)  # runtime state, rebuilt from copy_mode
+        # runtime state, filled in ``load_context``
+        state.pop("_preloaded_datasets", None)
+        state.pop("loaded_catalog", None)  # models logged with kedro-mlflow<2.1.0
         state.pop("_logged_with_versions", None)
         dataset_configs = state.pop("_dataset_configs", {})
 
@@ -156,10 +149,11 @@ class KedroPipelineModel(PythonModel):
             # unpickled with a stale ``__dict__`` and fails at prediction time.
             # We rebuild fresh catalogs with the installed kedro version from the
             # pickled datasets to keep these models usable across kedro upgrades.
-            for attr in ("initial_catalog", "loaded_catalog"):
-                if attr in state:
-                    state[attr] = _rebuild_catalog(state[attr])
+            state["initial_catalog"] = _rebuild_catalog(state["initial_catalog"])
+            # runtime state of kedro-mlflow<2.1.0, replaced by ``_preloaded_datasets``
+            state.pop("loaded_catalog", None)
             self.__dict__.update(state)
+            self._preloaded_datasets = {}
             return
 
         if format_version > KEDRO_MLFLOW_FORMAT_VERSION:
@@ -188,7 +182,7 @@ class KedroPipelineModel(PythonModel):
         initial_catalog[self.input_name] = MemoryDataset()
 
         self.initial_catalog = initial_catalog
-        self.loaded_catalog = self._build_loaded_catalog()
+        self._preloaded_datasets = {}
         self._dataset_configs = {
             **catalog_config,
             **{name: None for name in pickled_datasets},
@@ -299,9 +293,17 @@ class KedroPipelineModel(PythonModel):
                 f"\n    - 'inference.inputs() - artifacts' = : {in_inference_but_not_artifacts}"
             )
 
-        for name in self.pipeline.inputs():
+        # The inputs of the inference pipeline (artifacts and parameters) are loaded
+        # once, and shared by all the predictions, including concurrent ones (e.g. in
+        # a multi-threaded web server): ``predict`` never writes to these datasets.
+        # See https://github.com/Galileo-Galilei/kedro-mlflow/issues/753
+        preloaded_datasets = {
+            name: MemoryDataset(copy_mode=self.copy_mode.get(name))
+            for name in self.pipeline.inputs() - {self.input_name}
+        }
+        for name, dataset in preloaded_datasets.items():
             if name.startswith("params:"):
-                self.loaded_catalog[name].save(self.initial_catalog.load(name))
+                dataset.save(self.initial_catalog.load(name))
 
         updated_catalog = deepcopy(self.initial_catalog)
         for name, uri in context.artifacts.items():
@@ -312,7 +314,20 @@ class KedroPipelineModel(PythonModel):
             path_uri = _artifact_uri_to_path(uri)
 
             updated_catalog[name]._filepath = path_uri
-            self.loaded_catalog[name].save(updated_catalog.load(name))
+            data = updated_catalog.load(name)
+            preloaded_datasets[name].save(data)
+            copy_mode = self.copy_mode.get(name) or _infer_copy_mode(data)
+            if copy_mode == "deepcopy":
+                self._logger.warning(
+                    f"The artifact '{name}' is deep copied each time a prediction loads it "
+                    "(copy_mode='deepcopy'), so its memory usage is multiplied by the "
+                    "number of concurrent predictions. If the inference pipeline does not "
+                    "modify it, log the model with the 'assign' copy mode, e.g. with "
+                    "pipeline_ml_factory(..., kpm_kwargs={'copy_mode': 'assign'}) or "
+                    "'kedro mlflow modelify --copy-mode assign'."
+                )
+
+        self._preloaded_datasets = preloaded_datasets
 
     def predict(self, context, model_input, params=None):
         # we create an empty hook manager but do NOT register hooks
@@ -325,7 +340,8 @@ class KedroPipelineModel(PythonModel):
         # TODO hooks
         # TODO runner
 
-        params = params or {}
+        # copy the params to avoid mutating the dict of the caller
+        params = dict(params or {})
 
         runner_class = params.pop("runner", "SequentialRunner")
 
@@ -343,16 +359,7 @@ class KedroPipelineModel(PythonModel):
         hook_manager = _create_hook_manager()
         # _register_hooks(hook_manager, predict_params.hooks)
 
-        for name, value in params.items():
-            # no need to check if params are in the catalog, because mlflow already checks that the params matching the signature
-            param = f"params:{name}"
-            self._logger.info(f"Using {param}={value} for the prediction")
-            self.loaded_catalog[param].save(value)
-
-        # the catalog will be modified inplace at runtime, e.g. if the outputs "predictions" is not in the catalog it will be added inplace
-        # to avoid duplications, we deepcopy at runtime
-        runtime_catalog = deepcopy(self.loaded_catalog)
-        runtime_catalog[self.input_name].save(model_input)
+        runtime_catalog = self._build_runtime_catalog(model_input, params)
 
         run_output = runner.run(
             pipeline=self.pipeline,
@@ -365,6 +372,39 @@ class KedroPipelineModel(PythonModel):
         unpacked_output = run_output[self.output_name].load()
 
         return unpacked_output
+
+    def _build_runtime_catalog(self, model_input: Any, params: dict) -> DataCatalog:
+        """Create the catalog of one prediction.
+
+        The preloaded inputs of the pipeline (artifacts and parameters) are shared with
+        the other predictions and never written to. The input, the intermediate datasets
+        and the runtime parameters get new datasets, so concurrent predictions never see
+        each other's data. The runner adds the other datasets (e.g. the output) to this
+        catalog only.
+        """
+        datasets = dict(self._preloaded_datasets)
+        for name, value in params.items():
+            param = f"params:{name}"
+            if param not in datasets:
+                # mlflow already checks the params against the signature of the model
+                raise DatasetNotFoundError(
+                    f"'{param}' is not a parameter of the inference pipeline."
+                )
+            self._logger.info(f"Using {param}={value} for the prediction")
+            datasets[param] = MemoryDataset(
+                data=value, copy_mode=self.copy_mode.get(param)
+            )
+        for name in (
+            self.pipeline.datasets() - self.pipeline.inputs() - {self.output_name}
+        ):
+            datasets[name] = MemoryDataset(copy_mode=self.copy_mode.get(name))
+        datasets[self.input_name] = MemoryDataset(
+            copy_mode=self.copy_mode.get(self.input_name)
+        )
+
+        runtime_catalog = DataCatalog(datasets=datasets)
+        runtime_catalog[self.input_name].save(model_input)
+        return runtime_catalog
 
 
 # Version of the layout of the state of a pickled ``KedroPipelineModel``.

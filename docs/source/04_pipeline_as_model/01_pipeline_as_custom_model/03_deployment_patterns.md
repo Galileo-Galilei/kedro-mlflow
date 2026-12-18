@@ -148,6 +148,37 @@ You can pass any kedro runner, or even a custom runner by using the path to the 
 
 :::
 
+:::{dropdown} Can I serve a ``KedroPipelineModel`` in a multi-threaded server, e.g. a FastAPI app?
+
+Yes. A loaded ``KedroPipelineModel`` can be shared by all the threads of a server, for instance by the pool of 40 threads in which FastAPI runs its sync endpoints.
+
+- The inputs of the inference pipeline which come from the training (the artifacts, e.g. your fitted model or encoder, and the parameters) are loaded **once**, when the model is loaded, and **shared** by all the predictions, including concurrent ones. The memory used by the model does not grow with the number of concurrent predictions.
+- Each prediction gets its own input, intermediate datasets and runtime parameters (``params``): concurrent predictions never see each other's data.
+
+Since the artifacts are shared, **the nodes of your inference pipeline must not modify them** (e.g. ``model.n_jobs = 4`` or ``encoder.fit(data)`` in a node): the modification would be visible to the next and concurrent predictions. Python cannot make an arbitrary object immutable, so this is not enforced. If a node needs to modify an artifact, give each prediction its own copy with the ``deepcopy`` copy mode, at the cost of one copy per prediction:
+
+```python
+pipeline_ml_factory(
+    training=...,
+    inference=...,
+    input_name="instances",
+    kpm_kwargs={"copy_mode": {"model": "deepcopy"}},
+)
+```
+
+```{warning}
+The objects you use in your inference pipeline (your node functions, your model) must be thread-safe to be shared by several threads:
+- ``scikit-learn`` predictions and ``torch`` forward passes in ``eval`` mode are safe;
+- ``keras`` compiles the model during the first predictions;
+- an ``ultralytics`` YOLO model serialises its own ``predict`` calls with a lock, but tracking, ``set_classes`` and prompts are not thread-safe (see [their guide](https://docs.ultralytics.com/guides/yolo-thread-safe-inference)): use the ``deepcopy`` copy mode for such a model.
+```
+
+```{tip}
+When the model is loaded, a warning is logged for each artifact which is deep copied at each prediction (``copy_mode="deepcopy"``, or ``copy_mode=None`` for objects which are not pandas or numpy objects, since kedro then infers ``deepcopy``). If your inference pipeline does not modify it, log the model with ``kpm_kwargs={"copy_mode": "assign"}`` (the default of ``pipeline_ml_factory``) or ``kedro mlflow modelify --copy-mode assign``.
+```
+
+:::
+
 :::{dropdown} Can I load a ``KedroPipelineModel`` with another version of ``kedro`` than the one used for training?
 
 Yes, within the same major version of ``kedro``. Since ``kedro-mlflow==2.1.0``, the ``DataCatalog`` of the model is not pickled: each dataset is stored as its configuration (as written in your ``catalog.yml`` when possible, else built from the dataset init arguments), and the catalog is recreated with the installed ``kedro`` version when the model is loaded. Parameters are stored as raw values inside the model. Models logged with older ``kedro-mlflow`` versions are also rebuilt on a best effort basis.

@@ -8,6 +8,7 @@
 
 ### Changed
 
+-   :boom: ``kedro mlflow modelify --copy-mode`` defaults to ``assign`` instead of ``deepcopy``, like ``KedroPipelineModel`` and ``pipeline_ml_factory``: the artifacts of the model (e.g. your fitted model) are no longer deep copied at each prediction, which multiplied their memory usage by the number of concurrent predictions in a multi-threaded server. If your inference pipeline modifies an artifact, pass ``--copy-mode deepcopy`` to get the previous behaviour ([#753](https://github.com/Galileo-Galilei/kedro-mlflow/issues/753))
 -   :boom: The default tracking store is now a local sqlite database ``sqlite:///<project_path>/mlflow.db`` instead of the ``<project_path>/mlruns`` file store, which is refused by ``mlflow>=3.13``. Artifacts are still stored under ``<project_path>/mlruns``. If a project with the default configuration already contains runs in ``mlruns``, an explicit error explains how to migrate them with ``mlflow migrate-filestore`` or keep the file store ([#696](https://github.com/Galileo-Galilei/kedro-mlflow/issues/696))
 -   :sparkles: Relative sqlite uris (e.g. ``sqlite:///mlflow.db``) in ``mlflow.yml`` are now resolved from the root of the project instead of the current working directory ([#696](https://github.com/Galileo-Galilei/kedro-mlflow/issues/696))
 -   :bug: ``kedro mlflow ui`` is launched from the root of the project ([#696](https://github.com/Galileo-Galilei/kedro-mlflow/issues/696))

@@ -16,6 +16,9 @@ from kedro.framework.hooks import _create_hook_manager
 
 # read the metadata of a kedro project in its pyproject.toml
 from kedro.framework.startup import _get_project_metadata
+
+# the copy mode kedro uses for a MemoryDataset created without explicit copy mode
+from kedro.io.memory_dataset import _infer_copy_mode
 from mlflow.tracking.request_header.abstract_request_header_provider import (
     RequestHeaderProvider,
 )
@@ -28,6 +31,7 @@ __all__ = [
     "_generate_random_name",
     "_get_package_name",
     "_get_project_metadata",
+    "_infer_copy_mode",
     "_register_request_header_provider_in_mlflow",
 ]
 

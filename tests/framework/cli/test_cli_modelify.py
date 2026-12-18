@@ -416,6 +416,36 @@ def test_modelify_with_infer_signature_arg(
     ]
 
 
+def test_modelify_logs_max_concurrency_in_model_config(
+    monkeypatch, kp_for_modelify_persistent_input
+):
+    monkeypatch.chdir(kp_for_modelify_persistent_input)
+
+    cli_runner = CliRunner()
+
+    bootstrap_project(Path().cwd())
+    with KedroSession.create() as session:
+        context = session.load_context()
+        catalog = context.catalog
+        catalog.save("trained_model", 2)
+
+    result = cli_runner.invoke(
+        cli_modelify,
+        ["--pipeline", "inference", "--input-name", "my_input_data"],
+        catch_exceptions=True,
+    )
+
+    assert result.exit_code == 0
+
+    model_id = re.search(r"with model_id[ \n]*'(m-[\w]+)'", result.output).group(1)
+
+    # the key must be logged to be overridable when the model is loaded
+    loaded_model = mlflow.pyfunc.load_model(
+        f"models:/{model_id}", model_config={"max_concurrency": 1}
+    )
+    assert loaded_model.model_config == {"max_concurrency": 1}
+
+
 @pytest.mark.parametrize(
     "copy_mode_args,expected_copy_mode",
     [

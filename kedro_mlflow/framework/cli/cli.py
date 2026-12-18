@@ -333,6 +333,9 @@ def modelify(
             await_registration_for=await_registration_for,
             pip_requirements=pip_requirements,
             extra_pip_requirements=extra_pip_requirements,
+            # makes the number of concurrent predictions configurable when the model
+            # is loaded (mlflow only accepts the keys of the logged ``model_config``)
+            model_config={"max_concurrency": kedro_pipeline_model.max_concurrency},
         )
 
         if (

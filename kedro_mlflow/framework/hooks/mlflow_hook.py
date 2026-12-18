@@ -460,10 +460,20 @@ class MlflowHook:
                             params=pipeline_params,
                         )
 
+                # make "max_concurrency" overridable when the model is loaded:
+                # mlflow only accepts the keys of the logged ``model_config``
+                model_config = log_model_kwargs.pop("model_config", None) or {}
+                if isinstance(model_config, dict):
+                    model_config = {
+                        "max_concurrency": kedro_pipeline_model.max_concurrency,
+                        **model_config,
+                    }
+
                 mlflow.pyfunc.log_model(
                     python_model=kedro_pipeline_model,
                     artifacts=artifacts,
                     signature=model_signature,
+                    model_config=model_config,
                     **log_model_kwargs,
                 )
             # Close the mlflow active run at the end of the pipeline to avoid interactions with further runs

@@ -78,7 +78,8 @@ You can log a Kedro ``Pipeline`` to mlflow as a custom model through the CLI wit
 kedro mlflow modelify --pipeline=<your-inference-pipeline> --input-name <name-in-catalog-of-input-data>
 ```
 
-This command will create a new run with an artifact named ``model`` and persist it the code fo your pipeline and all its inputs as artifacts (hence they should have been created *before* running this command, e.g. the model should already be persisted on the disk). Open the user interface with ``kedro mlflow ui`` to check the result. You can also:
+This command logs the code of your pipeline and all its inputs as artifacts of a mlflow model named ``model-<your-inference-pipeline>`` (change it with ``--model-name``), outside of any mlflow run. The inputs must have been created *before* running this command, e.g. the model should already be persisted on the disk. The command prints the ``model_id`` of the logged model: open the user interface with ``kedro mlflow ui`` to check the result. You can also pass almost all arguments accepted by [``mlflow.pyfunc.log_model``](https://www.mlflow.org/docs/latest/python_api/mlflow.pyfunc.html#mlflow.pyfunc.log_model), see the list of all accepted arguments in the [API documentation](https://kedro-mlflow.readthedocs.io/en/latest/source/05_API/01_python_objects/04_CLI.html#modelify).
 
-- specify the run id in which you want to log the pipeline with the ``--run-id`` argument, and its name with the ``--run-name`` argument.
-- pass almost all arguments accepted by [``mlflow.pyfunc.log_model``](https://www.mlflow.org/docs/latest/python_api/mlflow.pyfunc.html#mlflow.pyfunc.log_model), see the list of all accepted arguments in the [API documentation](https://kedro-mlflow.readthedocs.io/en/latest/source/05_API/01_python_objects/04_CLI.html#modelify)
+```{warning}
+By default (``--copy-mode assign``), the artifacts of the model (e.g. your fitted model) are loaded once and **shared by all the predictions**, so the memory used by the model does not grow with the number of concurrent predictions. If a node of your inference pipeline modifies an artifact (e.g. ``encoder.fit(data)``), pass ``--copy-mode deepcopy`` so that each prediction works on its own copy, at the cost of one copy per prediction. Older versions of ``kedro-mlflow`` used ``deepcopy`` by default, and a model keeps the copy mode it was logged with.
+```

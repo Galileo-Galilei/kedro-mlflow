@@ -417,6 +417,42 @@ def test_modelify_with_infer_signature_arg(
 
 
 @pytest.mark.parametrize(
+    "copy_mode_args,expected_copy_mode",
+    [
+        # the default of KedroPipelineModel and pipeline_ml_factory
+        ([], "assign"),
+        (["--copy-mode", "deepcopy"], "deepcopy"),
+    ],
+)
+def test_modelify_copy_mode(
+    monkeypatch, kp_for_modelify_persistent_input, copy_mode_args, expected_copy_mode
+):
+    monkeypatch.chdir(kp_for_modelify_persistent_input)
+
+    cli_runner = CliRunner()
+
+    bootstrap_project(Path().cwd())
+    with KedroSession.create() as session:
+        context = session.load_context()
+        catalog = context.catalog
+        catalog.save("trained_model", 2)
+
+    result = cli_runner.invoke(
+        cli_modelify,
+        ["--pipeline", "inference", "--input-name", "my_input_data", *copy_mode_args],
+        catch_exceptions=True,
+    )
+
+    assert result.exit_code == 0
+
+    model_id = re.search(r"with model_id[ \n]*'(m-[\w]+)'", result.output).group(1)
+
+    loaded_model = mlflow.pyfunc.load_model(f"models:/{model_id}")
+    copy_mode = loaded_model._model_impl.python_model.copy_mode
+    assert set(copy_mode.values()) == {expected_copy_mode}
+
+
+@pytest.mark.parametrize(
     "flag_infer_signature",
     [True, False],
 )

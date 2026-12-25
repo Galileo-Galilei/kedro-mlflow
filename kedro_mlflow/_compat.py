@@ -42,10 +42,22 @@ def _get_package_name(context: KedroContext) -> Optional[str]:
     return context._package_name
 
 
+_registered_request_header_provider: Optional[RequestHeaderProvider] = None
+
+
 def _register_request_header_provider_in_mlflow(
     request_header_provider: Callable[[], RequestHeaderProvider],
 ) -> None:
-    """Register a request header provider in the global registry of mlflow."""
-    mlflow_request_header_registry._request_header_provider_registry.register(
-        request_header_provider
-    )
+    """Register a request header provider in the global registry of mlflow,
+    replacing the one previously registered by kedro-mlflow if present."""
+    global _registered_request_header_provider
+    registry = mlflow_request_header_registry._request_header_provider_registry
+    if (
+        _registered_request_header_provider is not None
+        and _registered_request_header_provider in registry._registry
+    ):
+        registry._registry.remove(_registered_request_header_provider)
+    before = len(registry._registry)
+    registry.register(request_header_provider)
+    if len(registry._registry) > before:
+        _registered_request_header_provider = registry._registry[-1]
